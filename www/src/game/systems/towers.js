@@ -1,0 +1,135 @@
+/**
+ * systems/towers.js — placement, tower construction, the stats pipeline (def → base → eff) and hero XP.
+ * Mixed into Game.prototype by game.js, so `this` is always the Game instance.
+ */
+import { W, H, PATH_W, TOWER_R, VET_BONUS } from '../../config.js';
+import { TOWER_MAP } from '../../data/towers.js';
+import { HERO_MAP, heroXpFor } from '../../data/heroes.js';
+import { dist2 } from '../../util.js';
+import { nextId, DEFAULTS, SUPPORT_KEYS, FUSION_PATH, applyMods } from './common.js';
+
+export class TowerManager {
+  // ═════════════════════════ PLACEMENT ═════════════════════════
+  canPlace(x, y, ignore = null) {
+    if (x < 16 || y < 16 || x > W - 16 || y > H - 16) return false;
+    const minPath = (PATH_W / 2 + TOWER_R - 6) ** 2;
+    for (const p of this.paths) if (p.distTo2(x, y) < minPath) return false;
+    for (const t of this.towers) if (t !== ignore && dist2(x, y, t.x, t.y) < (TOWER_R * 2 - 4) ** 2) return false;
+    for (const b of this.blockers) if (dist2(x, y, b.x, b.y) < (b.r + TOWER_R - 4) ** 2) return false;
+    return true;
+  }
+
+  isBanned(id) {
+    if (this.cfg.banned?.includes(id)) return true;
+    if (this.mods.has('nofarm') && (id === 'hive' || TOWER_MAP[id]?.kind === 'farm')) return true;
+    if (this.cfg.allowed && !this.cfg.allowed.includes(id)) return true;
+    return false;
+  }
+
+  placeTower(id, x, y) {
+    const def = TOWER_MAP[id]; if (!def || this.isBanned(id) || !this.canPlace(x, y)) return null;
+    const cost = this.towerCost(id, x, y);
+    if (!this.spend(cost)) return null;
+    const t = this.makeTower(def, x, y); t.spent = cost;
+    this.towers.push(t); this.session.towersPlaced++;
+    this.particles.burst(x, y, 14, { color: def.color, speed: 120, life: 0.5 });
+    this.refreshAll(); return t;
+  }
+
+  placeHero(id, x, y) {
+    if (this.mods.has('nohero') || this.cfg.heroAllowed === false) return null;
+    if (this.towers.some((t) => t.hero)) return null;
+    const h = HERO_MAP[id]; if (!h || !this.canPlace(x, y)) return null;
+    const cost = this.heroCost(id); if (!this.spend(cost)) return null;
+    const def = { id: 'hero:' + id, name: h.name, emoji: h.emoji, color: h.color, kind: h.base.kind, paths: [], desc: h.lore };
+    const t = this.makeTower(def, x, y); t.hero = h; t.level = 1; t.xp = 0; t.spent = cost;
+    this.towers.push(t); this.refreshAll(); return t;
+  }
+
+  makeTower(def, x, y) {
+    const t = { id: nextId(), def, x, y, tiers: [0, 0, 0], target: 0, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
+      frenzyT: 0, frenzyX: 1, abilityCds: {}, orbA: 0, orbHits: new Map(), minions: 0, traps: 0, recoil: 0, base: null, eff: null, buffs: {} };
+    this.computeBase(t);
+    t.pathSamples = [];
+    for (let pi = 0; pi < this.paths.length; pi++) for (const s of this.paths[pi].samples) {
+      if (s.x > 0 && s.y > 0 && s.x < W && s.y < H) t.pathSamples.push({ ...s, pi });
+    }
+    return t;
+  }
+
+  /** Recompute static stats from def + tiers (+ hero level). */
+  computeBase(t) {
+    let s;
+    if (t.hero) {
+      s = { ...DEFAULTS, ...t.hero.base };
+      for (let l = 2; l <= t.level; l++) { applyMods(s, t.hero.grow); if (t.hero.milestones[l]) applyMods(s, t.hero.milestones[l]); }
+    } else if (t.fusion) {
+      s = { ...DEFAULTS, ...t.fusion.stats };
+      for (let i = 0; i < t.tiers[0]; i++) applyMods(s, FUSION_PATH.ups[i].mods);
+    } else {
+      const d = t.def; s = { ...DEFAULTS };
+      for (const k of Object.keys(d)) if (!['paths', 'name', 'emoji', 'desc', 'cat', 'id', 'cost', 'color'].includes(k)) s[k] = d[k];
+      for (let p = 0; p < 3; p++) for (let i = 0; i < t.tiers[p]; i++) applyMods(s, d.paths[p].ups[i].mods);
+    }
+    if (s.dtype === 'sharp') s.pierce += this.G.sharpPierce;
+    t.base = s;
+    // abilities (tier-5 + hero)
+    t.abilities = [];
+    if (s.ability) t.abilities.push(s.ability);
+    if (t.hero) for (const a of t.hero.abilities) if (t.level >= a.lvl) t.abilities.push(a);
+    for (const a of t.abilities) if (t.abilityCds[a.name] == null) t.abilityCds[a.name] = a.cd * 0.35;
+    this.refreshTower(t);
+  }
+
+  /** Dynamic stats = base × globals × weather × veterancy × support buffs × abilities. */
+  refreshTower(t) {
+    const s = t.base, b = t.buffs, Wx = this.W || {}, vet = t.stars * VET_BONUS;
+    const e = { ...s };
+    const rateBoost = 1 + this.G.rate + (Wx.rate || 0) + vet + (b.rate || 0) + (this.globalBuffT > 0 ? this.globalBuffX : 0);
+    e.rate = s.rate / rateBoost * (t.frenzyT > 0 ? t.frenzyX : 1);
+    e.range = s.range * Math.max(0.5, 1 + this.G.range + (Wx.range || 0) + vet + (b.range || 0));
+    if (s.sniper) e.range = 9999;
+    e.dmg = s.dmg > 0 ? s.dmg + this.G.dmg + (b.dmg || 0) : s.dmg;
+    if (s.mDmg) e.mDmg = s.mDmg + (b.dmg || 0);
+    e.pierce = s.pierce + (b.pierce || 0);
+    e.trapPierce = (s.trapPierce || 0) + (b.pierce || 0) * 2;
+    e.detect = s.detect || b.detect || this.G.detectAll;
+    e.ap = s.ap || b.ap;
+    e.speed = s.speed * (1 + this.G.projSpeed);
+    e.crit = (s.crit || 0) + this.G.crit; e.critMul = s.critMul || 2;
+    e.dmgMul = (1 + vet) * this.G.dmgMul;
+    t.eff = e;
+  }
+
+  refreshAll() {
+    // support buffs: take the strongest of each buff type in range (no infinite stacking)
+    for (const t of this.towers) t.buffs = {};
+    for (const s of this.towers) {
+      const B = s.base; if (!SUPPORT_KEYS.some((k) => B[k])) continue;
+      const r2 = (B.range * (1 + this.G.range)) ** 2;
+      for (const t of this.towers) {
+        if (t === s || dist2(s.x, s.y, t.x, t.y) > r2) continue;
+        const b = t.buffs;
+        if (B.buffRate) b.rate = Math.max(b.rate || 0, B.buffRate);
+        if (B.buffDmg) b.dmg = Math.max(b.dmg || 0, B.buffDmg);
+        if (B.buffRange) b.range = Math.max(b.range || 0, B.buffRange);
+        if (B.buffPierce) b.pierce = Math.max(b.pierce || 0, B.buffPierce);
+        if (B.grantDetect) b.detect = true;
+        if (B.buffAp) b.ap = true;
+        if (B.bounty) b.bounty = Math.max(b.bounty || 0, B.bounty);
+      }
+    }
+    for (const t of this.towers) this.refreshTower(t);
+  }
+
+  // ═════════════════════════ HERO ═════════════════════════
+  heroXp(t, amount) {
+    if (t.level >= 20) return;
+    t.xp += amount * (1 + this.G.heroXp);
+    while (t.level < 20 && t.xp >= heroXpFor(t.level)) {
+      t.xp -= heroXpFor(t.level); t.level++;
+      this.computeBase(t); this.particles.text(t.x, t.y - 30, `LEVEL ${t.level}!`, '#80deea', 16);
+      this.particles.burst(t.x, t.y, 20, { color: t.def.color, speed: 150 });
+    }
+  }
+}

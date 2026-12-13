@@ -27,16 +27,42 @@
     "@capacitor/core": "^6.1.2",
     "@capacitor/ios": "^6.1.2",
     "electron": "^31.7.7",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "playwright-core": "1.49",
+    "three": "^0.170.0"
   },
   "build": {
     "appId": "io.github.slimefall.td",
     "productName": "Slimefall TD",
-    "directories": { "output": "dist" },
-    "files": ["electron/**", "www/**"],
-    "win": { "target": ["nsis", "portable"], "icon": "www/icons/icon-512.png" },
-    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.games", "icon": "www/icons/icon-512.png" },
-    "linux": { "target": ["AppImage"], "category": "Game", "icon": "www/icons/icon-512.png" }
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "www/**"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "www/icons/icon-512.png"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.games",
+      "icon": "www/icons/icon-512.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "icon": "www/icons/icon-512.png"
+    }
   },
   "license": "MIT"
 }

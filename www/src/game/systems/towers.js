@@ -73,6 +73,9 @@ export class TowerManager {
     }
     if (s.dtype === 'sharp') s.pierce += this.G.sharpPierce;
     t.base = s;
+    // visual level 1..5 — drives model evolution in the renderers (see docs/ASSETS.md)
+    t.vis = t.hero ? Math.min(5, 1 + Math.floor(t.level / 5)) : t.fusion ? Math.min(5, 3 + t.tiers[0])
+      : t.def.levels ? Math.min(5, 1 + t.tiers[0]) : [1, 1, 2, 3, 4, 5][Math.max(...t.tiers)];
     // abilities (tier-5 + hero)
     t.abilities = [];
     if (s.ability) t.abilities.push(s.ability);

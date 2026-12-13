@@ -47,7 +47,7 @@ export class Hud {
 
     E.side = h('div#side');
     root.append(top, h('div#gamemain', fieldWrap, E.side));
-    this.r.canvas = this.canvas; this.r.ctx = this.canvas.getContext('2d');
+    this.r.attach(this.canvas);
     this.fieldWrap = fieldWrap;
     this.resize();
     this.refreshShop();
@@ -61,7 +61,7 @@ export class Hud {
     const cw = Math.floor(W * scale), ch = Math.floor(H * scale);
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * (this.profile.settings.retro ? 0.35 : 1);
     this.canvas.style.width = cw + 'px'; this.canvas.style.height = ch + 'px';
-    this.canvas.width = Math.floor(cw * dpr); this.canvas.height = Math.floor(ch * dpr);
+    this.r.resize(cw, ch, dpr, scale);
     this.canvas.style.imageRendering = this.profile.settings.retro ? 'pixelated' : 'auto';
     this.scale = scale; this.dpr = dpr;
   }
@@ -225,14 +225,14 @@ export class Hud {
     this.refreshShop();
   }
 
-  toLogical(e) { const r = this.canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / this.scale, y: (e.clientY - r.top) / this.scale, inside: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }; }
+  toLogical(e) { return this.r.pick(e.clientX, e.clientY); }
 
   ghostAt(x, y) {
     const id = this.ui.placing, g = this.game;
     const isHero = id.startsWith('hero:');
     const def = isHero ? HERO_MAP[id.slice(5)] : TOWER_MAP[id];
     const range = isHero ? def.base.range : def.range;
-    this.ui.ghost = { x, y, ok: g.canPlace(x, y), range: range * (1 + g.G.range + (g.W.range || 0)), emoji: def.emoji };
+    this.ui.ghost = { x, y, ok: g.canPlace(x, y), range: range * (1 + g.G.range + (g.W.range || 0)), emoji: def.emoji, id };
   }
 
   tryPlace(x, y) {
@@ -260,7 +260,7 @@ export class Hud {
       if (this.ui.placing && p.inside) { this.keepPlacing = e.shiftKey; this.tryPlace(p.x, p.y); return; }
       if (!p.inside || e.target !== c) return;
       // select tower
-      const t = this.game.towers.find((t) => (t.x - p.x) ** 2 + (t.y - p.y) ** 2 < 26 ** 2);
+      const t = this.r.pickTower(e.clientX, e.clientY);
       if (t) { audio.sfx('click'); this.select(t); } else if (this.ui.selected) this.deselect();
     };
     window.addEventListener('pointermove', this.onMove);

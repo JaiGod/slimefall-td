@@ -9,7 +9,7 @@
 import { W, H, PATH_W, TOWER_R } from '../config.js';
 import { THEMES } from '../data/maps.js';
 import { SKINS } from '../data/meta.js';
-import { mulberry32, hashStr, TAU, shade, dist2 } from '../util.js';
+import { mulberry32, hashStr, TAU, shade } from '../util.js';
 
 const spriteCache = new Map();
 function sprite(key, w, h, draw) {
@@ -61,61 +61,78 @@ const TRAIL_FX = {
 };
 const KIND = { shell: 'armor', crystal: 'crystal', disruptor: 'angry', titan: 'angry', royal: 'angry', colossus: 'angry', hydra: 'boss', chrono: 'boss', abyss: 'boss' };
 
+/**
+ * Paint the static map (ground texture, roads, optional emoji scenery and gates) to an
+ * offscreen canvas. The 3D renderer reuses this as the ground texture (decor/gates off).
+ */
+export function paintMap(g, opts = {}) {
+  opts = { decor: true, gates: true, ...opts };
+  const th = THEMES[g.map.theme], c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), rng = mulberry32(hashStr(g.map.id));
+  x.fillStyle = th.grass; x.fillRect(0, 0, W, H);
+  // organic texture
+  for (let i = 0; i < 220; i++) { x.fillStyle = i % 2 ? th.grass2 : shade(th.grass, 0.06); x.globalAlpha = 0.35; x.beginPath(); x.ellipse(rng() * W, rng() * H, 20 + rng() * 60, 12 + rng() * 30, rng() * 3, 0, TAU); x.fill(); }
+  x.globalAlpha = 1;
+  if (th.water) { const gr = x.createLinearGradient(0, H * 0.7, 0, H); gr.addColorStop(0, 'rgba(79,195,247,0)'); gr.addColorStop(1, 'rgba(41,182,246,.65)'); x.fillStyle = gr; x.fillRect(0, H * 0.7, W, H * 0.3); }
+  if (g.map.theme === 'neon') { x.strokeStyle = 'rgba(0,229,255,.12)'; x.lineWidth = 1; for (let i = 0; i <= W; i += 40) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); } for (let j = 0; j <= H; j += 40) { x.beginPath(); x.moveTo(0, j); x.lineTo(W, j); x.stroke(); } }
+  // paths: edge, fill, centre dashes
+  const stroke = (w, col, dash) => {
+    for (const p of g.paths) {
+      x.beginPath(); p.pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+      x.lineWidth = w; x.strokeStyle = col; x.lineJoin = 'round'; x.lineCap = 'round'; x.setLineDash(dash || []); x.stroke();
+    }
+    x.setLineDash([]);
+  };
+  stroke(PATH_W + 10, 'rgba(0,0,0,.18)'); stroke(PATH_W + 6, th.edge); stroke(PATH_W, th.path); stroke(4, 'rgba(255,255,255,.18)', [10, 16]);
+  // pebbles on road
+  for (const p of g.paths) for (const s of p.samples) if (rng() < 0.12) { x.fillStyle = 'rgba(0,0,0,.08)'; x.beginPath(); x.arc(s.x + (rng() - 0.5) * PATH_W * 0.8, s.y + (rng() - 0.5) * PATH_W * 0.8, 1.5 + rng() * 2.5, 0, TAU); x.fill(); }
+  // decorations (layout comes from decor.js so 2D, 3D and the simulator agree)
+  if (opts.decor) for (const d of g.decor) {
+    x.fillStyle = 'rgba(0,0,0,.15)'; x.beginPath(); x.ellipse(d.x, d.y + d.size * 0.4, d.size * 0.45, d.size * 0.15, 0, 0, TAU); x.fill();
+    x.drawImage(emojiSprite(d.emoji, d.size), d.x - d.size * 0.7, d.y - d.size * 0.7);
+  }
+  if (!opts.gates) return c;
+  // entrance portals & exit gate
+  for (const p of g.paths) {
+    const [sx, sy] = p.pts[0], [ex, ey] = p.pts[p.pts.length - 1];
+    const clampP = (v, m) => Math.max(26, Math.min(m - 26, v));
+    x.drawImage(emojiSprite('🌀', 34), clampP(sx, W) - 24, clampP(sy, H) - 24);
+    x.drawImage(emojiSprite(g.map.theme === 'desk' ? '☕' : '🏰', 40), clampP(ex, W) - 28, clampP(ey, H) - 28);
+  }
+  return c;
+}
+
 export class Renderer {
-  constructor(canvas, game, profile) {
-    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.game = game; this.profile = profile;
+  constructor(game, profile) {
+    this.game = game; this.profile = profile; this.canvas = null; this.ctx = null; this.scale = 1; this.dpr = 1;
     this.theme = THEMES[game.map.theme];
-    this.bg = this.paintBackground();
+    this.bg = paintMap(game, { decor: true });
     this.weatherParts = Array.from({ length: 120 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() }));
     this.t = 0;
   }
 
-  // ───────────── static background ─────────────
-  paintBackground() {
-    const g = this.game, th = this.theme, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d'), rng = mulberry32(hashStr(g.map.id));
-    x.fillStyle = th.grass; x.fillRect(0, 0, W, H);
-    // organic texture
-    for (let i = 0; i < 220; i++) { x.fillStyle = i % 2 ? th.grass2 : shade(th.grass, 0.06); x.globalAlpha = 0.35; x.beginPath(); x.ellipse(rng() * W, rng() * H, 20 + rng() * 60, 12 + rng() * 30, rng() * 3, 0, TAU); x.fill(); }
-    x.globalAlpha = 1;
-    if (th.water) { const gr = x.createLinearGradient(0, H * 0.7, 0, H); gr.addColorStop(0, 'rgba(79,195,247,0)'); gr.addColorStop(1, 'rgba(41,182,246,.65)'); x.fillStyle = gr; x.fillRect(0, H * 0.7, W, H * 0.3); }
-    if (g.map.theme === 'neon') { x.strokeStyle = 'rgba(0,229,255,.12)'; x.lineWidth = 1; for (let i = 0; i <= W; i += 40) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); } for (let j = 0; j <= H; j += 40) { x.beginPath(); x.moveTo(0, j); x.lineTo(W, j); x.stroke(); } }
-    // paths: edge, fill, centre dashes
-    const stroke = (w, col, dash) => {
-      for (const p of g.paths) {
-        x.beginPath(); p.pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
-        x.lineWidth = w; x.strokeStyle = col; x.lineJoin = 'round'; x.lineCap = 'round'; x.setLineDash(dash || []); x.stroke();
-      }
-      x.setLineDash([]);
-    };
-    stroke(PATH_W + 10, 'rgba(0,0,0,.18)'); stroke(PATH_W + 6, th.edge); stroke(PATH_W, th.path); stroke(4, 'rgba(255,255,255,.18)', [10, 16]);
-    // pebbles on road
-    for (const p of g.paths) for (const s of p.samples) if (rng() < 0.12) { x.fillStyle = 'rgba(0,0,0,.08)'; x.beginPath(); x.arc(s.x + (rng() - 0.5) * PATH_W * 0.8, s.y + (rng() - 0.5) * PATH_W * 0.8, 1.5 + rng() * 2.5, 0, TAU); x.fill(); }
-    // decorations (some block placement)
-    const n = Math.floor(26 * (g.map.blockers || 1));
-    for (let i = 0, tries = 0; i < n && tries < 600; tries++) {
-      const dx = 20 + rng() * (W - 40), dy = 20 + rng() * (H - 40);
-      if (g.paths.some((p) => p.distTo2(dx, dy) < (PATH_W + 18) ** 2)) continue;
-      if (g.blockers.some((b) => dist2(b.x, b.y, dx, dy) < 50 ** 2)) continue;
-      const big = rng() < 0.35, size = big ? 38 : 22, emoji = th.deco[Math.floor(rng() * th.deco.length)];
-      x.fillStyle = 'rgba(0,0,0,.15)'; x.beginPath(); x.ellipse(dx, dy + size * 0.4, size * 0.45, size * 0.15, 0, 0, TAU); x.fill();
-      x.drawImage(emojiSprite(emoji, size), dx - size * 0.7, dy - size * 0.7);
-      if (big) g.blockers.push({ x: dx, y: dy, r: size * 0.42 });
-      i++;
-    }
-    // entrance portals & exit gate
-    for (const p of g.paths) {
-      const [sx, sy] = p.pts[0], [ex, ey] = p.pts[p.pts.length - 1];
-      const clampP = (v, m) => Math.max(26, Math.min(m - 26, v));
-      x.drawImage(emojiSprite('🌀', 34), clampP(sx, W) - 24, clampP(sy, H) - 24);
-      x.drawImage(emojiSprite(g.map.theme === 'desk' ? '☕' : '🏰', 40), clampP(ex, W) - 28, clampP(ey, H) - 28);
-    }
-    return c;
+  // ───────────── renderer interface (shared with Renderer3D) ─────────────
+  attach(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); }
+  /** cw/ch: CSS size of the canvas; dpr: backing-store ratio; scale: CSS px per logical px. */
+  resize(cw, ch, dpr, scale) {
+    this.scale = scale; this.dpr = dpr;
+    this.canvas.width = Math.floor(cw * dpr); this.canvas.height = Math.floor(ch * dpr);
   }
+  /** Client (mouse/touch) coordinates → logical field coordinates. */
+  pick(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: (clientX - r.left) / this.scale, y: (clientY - r.top) / this.scale, inside: clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom };
+  }
+  pickTower(clientX, clientY) {
+    const p = this.pick(clientX, clientY); if (!p.inside) return null;
+    return this.game.towers.find((t) => (t.x - p.x) ** 2 + (t.y - p.y) ** 2 < 26 ** 2) || null;
+  }
+  dispose() {}
 
   // ───────────── frame ─────────────
   draw(dt, ui) {
     const g = this.game, x = this.ctx; this.t += dt;
+    const k = this.scale * this.dpr; x.setTransform(k, 0, 0, k, 0, 0);
     x.save();
     if (g.shake > 0 && this.profile.settings.shake) x.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
     x.drawImage(this.bg, 0, 0);

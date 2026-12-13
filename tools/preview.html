@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Model preview: tools/preview.html?id=pebble  → the tower at levels 1..5 side by side (same lights as the game). -->
+<html><head><meta charset="utf-8"><title>Model preview</title>
+<style>html,body{margin:0;background:#1b2230;overflow:hidden}canvas{display:block}</style>
+<script>window.__ASSET_BASE = '../www/assets/';</script>
+<script type="importmap">{ "imports": { "three": "../www/vendor/three/three.module.min.js" } }</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from '../www/vendor/three/environments/RoomEnvironment.js';
+import { Assets } from '../www/src/game/render3d/assets.js';
+import { TowerView } from '../www/src/game/render3d/towers.js';
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const w = num('w', 1600), h = num('h', 720), canvas = document.getElementById('c');
+const gl = new THREE.WebGLRenderer({ canvas, antialias: true }); gl.setSize(w, h, false); canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+gl.outputColorSpace = THREE.SRGBColorSpace; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(q.get('bg') || '#27324a');
+{ const pm = new THREE.PMREMGenerator(gl); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35; pm.dispose(); }
+const ids = (q.get('id') || 'pebble').split(','), levels = (q.get('levels') || '1,2,3,4,5').split(',').map(Number), M = 22, gap = num('gap', 78);
+const cols = levels.length, rows = ids.length, cx = ((cols - 1) * gap) / 2, cz = ((rows - 1) * gap) / 2;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: q.get('ground') || '#6f9a5c', roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 0.7));
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.2); sun.position.set(cx - 420, 900, cz - 260); sun.target.position.set(cx, 0, cz); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -400, right: 400, top: 300, bottom: -300, near: 100, far: 2200 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.2; scene.add(sun, sun.target);
+// view: "game" = the in-game camera pitch; "front" = low hero shot; "top" = straight down
+const view = q.get('view') || 'game', pitch = ({ game: 56, front: 18, top: 88 }[view] || +view) * Math.PI / 180;
+const cam = new THREE.PerspectiveCamera(20, w / h, 10, 6000), dist = num('dist', Math.max(cols * gap * 0.62, rows * gap * 1.5) * 1.5 + 160);
+const tgt = new THREE.Vector3(cx, num('ty', 30), cz); cam.position.copy(tgt).add(new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(dist)); cam.lookAt(tgt);
+const ctx = { THREE, M, scene, assets: new Assets(), time: 0 }, views = [];
+ids.forEach((id, r) => levels.forEach((lv, c) => { const v = new TowerView(ctx, id, '#888', '❔'); v.group.position.set(c * gap, 0, r * gap); v.born = 1; v.setLevel(lv, true); v._lv = lv; scene.add(v.group); views.push(v); }));
+const yaw = num('yaw', -35) * Math.PI / 180, recoil = num('recoil', 0), heat = num('heat', 0);
+let t = num('time', 0);
+const frame = (dt) => { t += dt; for (const v of views) { v.animate(dt, t, { angle: yaw, recoil, aims: q.get('aim') !== '0', heat }); v.setLevel(v._lv, true); } gl.render(scene, cam); };
+window.__views = views; window.__frame = frame;
+(async () => { for (let i = 0; i < 60; i++) { frame(1 / 30); await new Promise((r) => setTimeout(r, 50)); if (views.every((v) => v.model || v.missing) && i > 4) break; }
+  for (let i = 0; i < 20; i++) frame(1 / 30);
+  window.__info = views.map((v) => ({ id: v.defId, level: v._lv, loaded: !!v.model, top: +v.top.toFixed(2), tris: gl.info.render.triangles })); window.__ready = true; })();
+</script></body></html>

@@ -29,9 +29,9 @@ export class EnemyManager {
       phase: !!flags.phase && !def.big, regen: !!flags.regen && !def.big, fortified: !!flags.fortified, swift: !!flags.swift,
       shiny: !def.big && !def.rare && this.rng() < 1 / 600, slowF: 0, slowT: 0, stunT: 0, dot: 0, dotT: 0, dotTick: 0, dotType: null, dotSrc: null,
       armor: def.armor || 0, brittle: false, shieldT: 0, half: false, phaseIdx: 0, aiT: 1 + this.rng() * 3, regenT: 0, origin: origin || type,
-      dead: false, jump: 0, wob: this.rng() * TAU, rank: rbe(type), pumpkin: this.season?.id === 'spooky' && this.rng() < 0.15, flags };
+      dead: false, hitT: 0, fly: !!def.fly, shield: 0, shieldMax: 0, jump: 0, wob: this.rng() * TAU, rank: rbe(type), pumpkin: this.season?.id === 'spooky' && this.rng() < 0.15, flags };
     if (def.boss) { e.boss = true; this.boss = e; this.emit('boss', e); this.shake = 14; this.flash = 0.5; }
-    this.paths[pi].posAt(d, e);
+    this.pathOf(e).posAt(d, e);
     this.enemies.push(e); return e;
   }
 
@@ -40,8 +40,9 @@ export class EnemyManager {
     const Wx = this.W || {}; const envSpeed = 1 + this.G.enemySpeed + (Wx.enemySpeed || 0);
     for (const e of this.enemies) {
       if (e.dead) continue;
-      const path = this.paths[e.pi];
+      const path = this.pathOf(e);
       // status effects
+      if (e.hitT > 0) e.hitT -= dt;
       if (e.stunT > 0) e.stunT -= dt;
       if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowF = 0; }
       if (e.shieldT > 0) e.shieldT -= dt;
@@ -134,13 +135,19 @@ export class EnemyManager {
       this.grid[cy * COLS + cx].push(e);
     }
   }
-  /** Enemies whose body intersects circle (x,y,r). */
-  near(x, y, r) {
+  /** The Path an enemy travels on. Always use this instead of indexing game.paths (flying lanes live elsewhere). */
+  pathOf(e) { return this.paths[e.pi]; }
+
+  /** Shield hook: called by CombatSystem.hit with the final damage; returns the damage that reaches the enemy's HP. */
+  absorb(e, d /* , s, t */) { return d; }
+
+  /** Enemies whose body intersects circle (x,y,r). groundOnly skips flying enemies (traps, minions, ground pounds). */
+  near(x, y, r, groundOnly = false) {
     const out = [], pad = 60;
     const x0 = clamp(Math.floor((x - r - pad) / CELL) + 1, 0, COLS - 1), x1 = clamp(Math.floor((x + r + pad) / CELL) + 1, 0, COLS - 1);
     const y0 = clamp(Math.floor((y - r - pad) / CELL) + 1, 0, ROWS - 1), y1 = clamp(Math.floor((y + r + pad) / CELL) + 1, 0, ROWS - 1);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) for (const e of this.grid[cy * COLS + cx]) {
-      if (!e.dead && dist2(x, y, e.x, e.y) <= (r + e.r) ** 2) out.push(e);
+      if (!e.dead && !(groundOnly && e.fly) && dist2(x, y, e.x, e.y) <= (r + e.r) ** 2) out.push(e);
     }
     return out;
   }
@@ -150,7 +157,7 @@ export class EnemyManager {
     const mode = TARGET_MODES[t.target]; let best = null, bv = -Infinity;
     for (const e of list) {
       if (e.dead || (e.phase && !t.eff.detect) || !this.onScreen(e)) continue;
-      const rem = this.paths[e.pi].length - e.d;
+      const rem = this.pathOf(e).length - e.d;
       const v = mode === 'first' ? -rem : mode === 'last' ? rem : mode === 'strong' ? e.rank * 1000 + e.hp : -dist2(t.x, t.y, e.x, e.y);
       if (v > bv) { bv = v; best = e; }
     }

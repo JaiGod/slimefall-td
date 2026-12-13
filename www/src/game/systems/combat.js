@@ -28,13 +28,15 @@ export class CombatSystem {
     if (e.brittle) d += 1;
     if (e.armor > 0 && !s.ap) { const raw = d; d = Math.max(raw * 0.25, raw - e.armor * 1.5); if (d < raw * 0.3 && this.rng() < 0.04) this.particles.text(e.x, e.y - 12, 'ARMOR', '#ccc', 11); }
     if (e.half) d *= 0.5;
+    d = this.absorb(e, d, s, t); // enemy shields (EnemyManager)
+    if (d <= 0) return true;
     this.damage(e, d, t);
     return true;
   }
 
   damage(e, d, t) {
     if (e.dead) return;
-    e.hp -= d; e.regenT = 0; e.lastHit = this.time;
+    e.hp -= d; e.regenT = 0; e.lastHit = this.time; e.hitT = 0.12;
     if (t) t.dmgDone += d;
     if (e.hp <= 1e-6) this.pop(e, -e.hp, t);
   }

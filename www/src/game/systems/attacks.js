@@ -114,7 +114,7 @@ export class AttackSystem {
     for (let i = 0; i < n; i++) {
       const tg = s.random ? vis[Math.floor(this.rng() * vis.length)] : (i === 0 ? target : vis[Math.floor(this.rng() * vis.length)]);
       if (!tg) continue;
-      const p = this.paths[tg.pi].posAt(tg.d + tg.curSpeed * (s.delay || 0.5), {});
+      const p = this.pathOf(tg).posAt(tg.d + tg.curSpeed * (s.delay || 0.5), {});
       this.shells.push({ sx: t.x, sy: t.y, x: p.x + (this.rng() - 0.5) * 12, y: p.y + (this.rng() - 0.5) * 12, time: 0, delay: (s.delay || 0.5) + i * 0.06, s, t, star: s.random });
     }
   }
@@ -189,7 +189,7 @@ export class AttackSystem {
   updateTraps(dt) {
     for (let i = this.traps.length - 1; i >= 0; i--) {
       const tr = this.traps[i]; tr.life -= dt;
-      if (tr.uses > 0) for (const e of this.near(tr.x, tr.y, 14)) {
+      if (tr.uses > 0) for (const e of this.near(tr.x, tr.y, 14, true)) {
         if (tr.hit.has(e.id)) continue; tr.hit.add(e.id);
         if (tr.s.splash) { this.explode(tr.x, tr.y, tr.s.splash, tr.s, tr.t, 30); tr.uses = 0; break; }
         this.hit(e, tr.s.dmg, tr.s, tr.t); if (--tr.uses <= 0) break;
@@ -226,7 +226,7 @@ export class AttackSystem {
     for (let i = this.minions.length - 1; i >= 0; i--) {
       const m = this.minions[i], path = this.paths[m.pi];
       m.d -= m.speed * dt; path.posAt(m.d, m);
-      for (const e of this.near(m.x, m.y, m.r)) {
+      for (const e of this.near(m.x, m.y, m.r, true)) {
         const last = m.hits.get(e.id) || -9; if (this.time - last < 0.4) continue;
         m.hits.set(e.id, this.time);
         this.hit(e, m.dmg, m.t.eff, m.t);

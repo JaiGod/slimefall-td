@@ -29,7 +29,7 @@ export function defaultProfile() {
     seen: {},           // story cutscenes shown
     leaderboard: {},    // local best scores
     daily: { last: null, streak: 0 },
-    settings: { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.6, shake: true, particles: 'high', autoStart: false, showRange: true, retro: false },
+    settings: { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.6, shake: true, particles: 'high', autoStart: false, showRange: true, retro: false, gfx: '3d', dmgNumbers: true },
     checkpoint: null,   // resumable mid-game state
   };
 }

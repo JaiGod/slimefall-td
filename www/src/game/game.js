@@ -22,6 +22,7 @@ import { MAP_MAP, TIER_INFO } from '../data/maps.js';
 import { RESEARCH, currentSeason } from '../data/meta.js';
 import { Path } from './path.js';
 import { Particles } from './particles.js';
+import { layoutDecor } from './decor.js';
 import { mulberry32, hashStr } from '../util.js';
 import { COLS, ROWS, FUSION_PATH, applyMods, computeGlobals, mixin } from './systems/common.js';
 import { TowerManager } from './systems/towers.js';
@@ -71,7 +72,10 @@ export class Game {
     this.boss = null; this.buffT = 0; this.lightningT = 3; this.leakedThisGame = 0;
     this.session = this.freshSession();
     this.weather = 'clear'; this.rollWeather();
-    this.blockers = []; // filled by renderer when decorating the map
+    this.zones = [];                  // persistent area effects: black holes, fire pools (see docs/OVERHAUL_CONTRACT.md)
+    this.fx = [];                     // one-shot visual events for the renderer (see docs/OVERHAUL_CONTRACT.md)
+    this.blockers = [];               // scenery that blocks tower placement
+    this.decor = layoutDecor(this);   // deterministic scenery layout (also fills blockers)
     if (this.sandbox) { this.cash = 1e9; this.lives = 1e9; }
   }
 
@@ -111,6 +115,7 @@ export class Game {
     for (let i = this.beams.length - 1; i >= 0; i--) if ((this.beams[i].life -= dt) <= 0) this.beams.splice(i, 1);
     for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 10); if (r.life <= 0) this.rings.splice(i, 1); }
     this.particles.update(dt);
+    if (this.fx.length > 400) this.fx.splice(0, this.fx.length - 400); // nobody is drawing (headless) — don't leak
     this.shake = Math.max(0, this.shake - dt * 30); this.flash = Math.max(0, this.flash - dt * 2);
     // wave end
     if (this.waveActive && !this.queue.length && !this.enemies.length) this.finishWave();

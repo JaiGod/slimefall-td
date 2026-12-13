@@ -5,7 +5,7 @@
  * results into rewards (XP, gems, research points, medals, relics, resources).
  */
 import { Game } from './game/game.js';
-import { Renderer } from './game/render.js';
+import { createRenderer } from './game/renderer.js';
 import { Hud } from './ui/hud.js';
 import { h, $, modal, toast } from './ui/dom.js';
 import * as Menus from './ui/menus.js';
@@ -64,7 +64,7 @@ class App {
     this.teardown();
     const game = new Game(cfg, p, { onEvent: (t, d) => this.onGameEvent(t, d), sfx: (n) => audio.sfx(n) });
     this.game = game;
-    this.renderer = new Renderer(document.createElement('canvas'), game, p);
+    this.renderer = createRenderer(game, p);
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-game'));
     this.hud = new Hud(this, game, this.renderer);
     document.body.classList.add('ingame');
@@ -79,14 +79,13 @@ class App {
 
   restart() { const cfg = this.lastCfg; this.profile.checkpoint = null; this.startGame({ ...cfg }); }
   quitGame() { this.flushSession(); this.teardown(); this.show('title'); }
-  teardown() { document.body.classList.remove('ingame'); this.hud?.destroy(); this.hud = null; this.game = null; this.renderer = null; }
+  teardown() { document.body.classList.remove('ingame'); this.hud?.destroy(); this.renderer?.dispose(); this.hud = null; this.game = null; this.renderer = null; }
 
   loop(now) {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     const g = this.game;
     if (g && this.hud) {
       g.tick(dt);
-      this.renderer.ctx.setTransform(this.hud.scale * this.hud.dpr, 0, 0, this.hud.scale * this.hud.dpr, 0, 0);
       this.renderer.draw(g.paused ? 0 : dt * g.speed, this.hud.ui);
       this.hud.update(dt);
       // dynamic music intensity follows the action

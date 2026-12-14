@@ -220,6 +220,7 @@ export class Renderer {
     this.drawWeather(dt);
     x.restore();
     if (g.flash > 0) { x.fillStyle = `rgba(255,255,255,${g.flash * 0.5})`; x.fillRect(0, 0, W, H); }
+    g.fx.length = 0;   // one-shot visual events are a 3D feature; this renderer shows the sim's particles instead, but must still empty the queue
   }
 
   rangeCircle(cx, cy, r, fill, stroke) {

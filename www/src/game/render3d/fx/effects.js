@@ -12,7 +12,7 @@ import { TAU, col, elem, rnd, rnds, rr, clamp } from './core.js';
 import { SHAPE } from './particles.js';
 import { LINE, DECAL } from './batches.js';
 
-const WHITE = col('#ffffff'), HOT = col('#ffe2a8'), FIRE = col('#ff6a1f'), DEEP = col('#a81c05'), SMOKE0 = col('#4a433d'), SMOKE1 = col('#8a827a'), DUST = col('#b9ad98'),
+const WHITE = col('#ffffff'), HOT = col('#ffc56e'), FIRE = col('#ff6a1f'), DEEP = col('#a81c05'), SMOKE0 = col('#4a433d'), SMOKE1 = col('#8a827a'), DUST = col('#b9ad98'),
   SCORCH = col('#120c07'), ICE = col('#c9f1ff'), FROSTC = col('#e6f8ff'), GOLD = col('#ffd23f'), SHIELD = col('#7fd8ff'), RED = col('#ff3b2f'), VOIDC = col('#b14dff'),
   POISON = col('#6fd61f'), POISOND = col('#2f6b12'), LEAF = col('#5fbf3a'), STATICC = col('#7fd4ff'), WARN = col('#ff7a2a');
 const H = 13;
@@ -173,11 +173,12 @@ export const EVENTS = {
     let x = e.x, h = 34, y = e.y;
     if (t) { const m = F.muzzle(t); x = m.x; h = m.y; y = m.z; }
     const a = num(e.a, t ? t.angle : 0), ux = Math.cos(a), uz = Math.sin(a);
-    let s = ps.begin(SHAPE.FLASH, true); ps.ramp(WHITE, 3, c, 1.6); s.x = x + ux * 4; s.y = h; s.z = y + uz * 4; s.life = 0.075; s.s0 = 13 * P; s.s1 = 24 * P; ps.put();
+    const Q = Math.min(P, 1.7);                             // siege shots are powerful, but the flash must not swallow the tower
+    let s = ps.begin(SHAPE.FLASH, true); ps.ramp(c, 2.6, c, 1.3); s.x = x + ux * 4; s.y = h; s.z = y + uz * 4; s.life = 0.075; s.s0 = 11 * Q; s.s1 = 20 * Q; ps.put();
     s = ps.begin(SHAPE.SPARK, true); ps.ramp(WHITE, 2.4, c, 1); s.stretch = 0.03; s.grav = 200; s.s0 = 2.2 + P * 0.6; s.s1 = 0.5;
     for (let i = ps.n(2 + 2 * P); i > 0; i--) { const v = rr(120, 260) * (0.7 + 0.3 * P); s.x = x; s.y = h; s.z = y; s.vx = ux * v + rnds(50); s.vz = uz * v + rnds(50); s.vy = rnds(50); s.life = rr(0.1, 0.2); ps.put(); }
-    if (e.dtype === 'blast' || P >= 1.5) { s = ps.begin(SHAPE.PUFF, false); ps.ramp(SMOKE1, 1, DUST, 1); s.alpha = 0.3; s.drag = 4; s.fadeIn = 0.2; s.x = x; s.y = h; s.z = y; s.vx = ux * 70; s.vz = uz * 70; s.vy = 16; s.life = 0.45; s.s0 = 5 * P; s.s1 = 13 * P; ps.put(); }
-    if (P >= 1.4) F.lights.flash(x, h, y, c, 1100 * P, 190, 0.1);
+    if (e.dtype === 'blast' || e.dtype === 'sharp' && P >= 1.5) { s = ps.begin(SHAPE.PUFF, false); ps.ramp(SMOKE1, 1, DUST, 1); s.alpha = 0.26; s.drag = 4; s.fadeIn = 0.2; s.x = x; s.y = h; s.z = y; s.vx = ux * 70; s.vz = uz * 70; s.vy = 16; s.life = 0.45; s.s0 = 5 * P; s.s1 = 13 * P; ps.put(); }
+    if (P >= 1.4) F.lights.flash(x, h, y, c, 700 * P, 170, 0.1);
   },
 
   meteor(F, e) {
@@ -263,8 +264,8 @@ export const EVENTS = {
     const p = b.pts, ps = F.ps, n = p.length;
     if (st.kind === 1) {            // rail: rings of displaced air strung along the shot, opening one after another
       const ax = st.ax, ay = st.ay, az = st.az, bx = p[n - 2], bz = p[n - 1], len = Math.hypot(bx - ax, bz - az), k = Math.min(14, Math.max(2, Math.round(len / 46)));
-      const s = ps.begin(SHAPE.RING, true); ps.ramp(WHITE, 2.2, col('#8fe6ff'), 1); s.vx = s.vy = s.vz = 0;
-      for (let i = 1; i <= k; i++) { const q = i / (k + 1); s.x = ax + (bx - ax) * q; s.y = ay + (H - ay) * q; s.z = az + (bz - az) * q; s.delay = q * 0.07; s.life = 0.3; s.s0 = 5; s.s1 = 20 + 6 * rnd(); ps.put(); }
+      const s = ps.begin(SHAPE.RING, true); ps.ramp(col('#c9f3ff'), 1.5, col('#5fd7ff'), 0.9); s.vx = s.vy = s.vz = 0;
+      for (let i = 1; i <= k; i++) { const q = i / (k + 1); s.x = ax + (bx - ax) * q; s.y = ay + (H - ay) * q; s.z = az + (bz - az) * q; s.delay = q * 0.07; s.life = 0.26; s.s0 = 4; s.s1 = 13 + 4 * rnd(); ps.put(); }
       s.delay = 0;
     } else if (st.kind === 5) {     // strike from the sky
       const x = p[n - 2], y = p[n - 1], c = col(b.color, '#ffffff');

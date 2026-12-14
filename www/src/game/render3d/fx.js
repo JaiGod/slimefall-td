@@ -21,7 +21,7 @@
  * unknown event/zone/shape names fall back to something neutral, missing fields get defaults.
  */
 import * as THREE from 'three';
-import { TAU, col, elem, rnd, rnds, rr, seed, srnd, srnds, clamp, smooth } from './fx/core.js';
+import { TAU, col, elem, rnd, rnds, rr, seed, srnd, srnds, clamp, smooth, FX_GRADE } from './fx/core.js';
 import { Particles, SpriteBatch, SHAPE } from './fx/particles.js';
 import { LineBatch, DecalBatch, LINE, DECAL } from './fx/batches.js';
 import { createMeshes, MESH_KEYS } from './fx/meshes.js';
@@ -30,7 +30,7 @@ import { EVENTS, zoneEnd } from './fx/effects.js';
 
 const V = new THREE.Vector3();
 const WHITE = col('#ffffff'), STEEL = col('#cfd8dc'), IRON = col('#3a3d44'), AMBER = col('#ffb300'), BUBBLE = col('#bfe9ff'), RAILC = col('#8fe6ff'),
-  FIRE = col('#ff6a1f'), FIREHOT = col('#ffd27a'), ARCANE = col('#b388ff'), VOIDC = col('#b14dff'), EMBER = col('#ff8a3d'), WARN = col('#ff7a2a'),
+  FIRE = col('#ff6a1f'), FIREHOT = col('#ffbe5c'), ARCANE = col('#b388ff'), VOIDC = col('#b14dff'), EMBER = col('#ff8a3d'), WARN = col('#ff7a2a'),
   WATER = col('#dff4ff'), GOLD = col('#ffe066'), PINK = col('#ff6fb5'), STATICC = col('#7fd4ff'), DARK = col('#000000'), SILK = col('#ffffff');
 const GROUND_H = 13;            // height at which attacks meet ground slimes (their centres sit at about their radius)
 
@@ -42,6 +42,7 @@ class Lights {
   }
   /** Flash at world (x, y, z). `tag` ≠ 0 re-uses the light that carries the same tag (sustained beams). */
   flash(x, y, z, c, intensity, dist, dur = 0.2, tag = 0) {
+    intensity *= 0.5;                                                   // a flash tints the ground and the slimes around it; it must not bleach them
     const n = this.l.length; if (!n) return; let best = -1, bv = Infinity;
     for (let i = 0; i < n; i++) { if (tag && this.tag[i] === tag && this.life[i] > 0) { best = i; break; } const v = this.life[i] > 0 ? this.peak[i] * (this.life[i] / this.dur[i]) : -1; if (v < bv) { bv = v; best = i; } }
     if (bv > intensity && !(tag && this.tag[best] === tag)) return;     // every light is busy with something brighter
@@ -71,6 +72,7 @@ const COSMETIC = { sparkle: 1, hearts: 2, fire: 3 };
 export class FxLayer {
   constructor(ctx) {
     this.ctx = ctx; this.game = ctx.game; this.frame = 0;
+    FX_GRADE.value.set(ctx.low ? 0.9 : 0.85, ctx.low ? 1.3 : 2.0, ctx.low ? 1 : 0);     // post chain on → bloom + ACES follow, so less light goes in (fx/core.js)
     this.decals = new DecalBatch(ctx);
     this.meshes = createMeshes(ctx);
     this.ps = new Particles(ctx, ctx.low ? 2000 : 4000);
@@ -218,7 +220,8 @@ export class FxLayer {
       // auras breathe: a slow ring rolls out to the edge of the field
       if (e.kind === 'aura' && e.range < 2000) {
         const ph = (time * 0.7 + t.id * 0.37) % 1;
-        D.push(DECAL.RING, t.x, t.y, e.range * (0.2 + 0.8 * ph), col(t.def.color), 1.3, (1 - ph) * 0.42, 0, 1, 0, 0.05);
+        D.push(DECAL.DISC, t.x, t.y, e.range, col(t.def.color), 1, 0.15, 0, 1);                       // the field itself: barely-there fill, soft rim
+        D.push(DECAL.RING, t.x, t.y, e.range * (0.2 + 0.8 * ph), col(t.def.color), 1.2, (1 - ph) * 0.34, 0, 1, 0, 0.05);
       }
       // sustained beams (Inferno Forge): t.beamTo = [{ x, y }, …] while firing
       const bt = t.beamTo;
@@ -414,7 +417,7 @@ export class FxLayer {
         const bx = pts[j], by = st.sky ? 2 : GROUND_H, bz = pts[j + 1];
         switch (st.kind) {
           case 6: this.bolt(ax, ay, az, bx, by, bz, w * 3.6, c, 1.35, a, st.sd + j); break;                                    // lightning
-          case 1: L.seg(ax, ay, az, bx, by, bz, w * 1.6, RAILC, 0.9, a * 0.2, 1, 1, 0.0); L.seg(ax, ay, az, bx, by, bz, Math.max(4, w * 1.1), RAILC, 1.8, a, 1, 1, 0.45); break;   // rail: hair-thin core in a wide faint sheath
+          case 1: L.seg(ax, ay, az, bx, by, bz, w * 1.7, RAILC, 1.0, a * a * 0.3, 1, 1, 0.0); L.seg(ax, ay, az, bx, by, bz, Math.max(4.2, w * 0.8), RAILC, 2.0, a, 1, 1, 0.32); break;   // rail: hair-thin cyan core in a faint sheath that is gone first
           case 2: L.seg(ax, ay, az, bx, by, bz, w * 4, c, 2, a, 1, 1, 0.3, LINE.FLAME, st.sd); break;
           case 3: L.seg(ax, ay, az, bx, by, bz, w * 4, c.r + c.g + c.b > 0.3 ? c : VOIDC, 2, a, 1, 1, 0.42, LINE.VOID); break;
           case 4: L.seg(ax, ay, az, bx, by, bz, w * 2.2, WHITE, 1.6, a, 0.15, 1, 0.4); break;                                   // sniper tracer: brightest where it lands
@@ -482,16 +485,16 @@ export class FxLayer {
           // sim: z.r = crush core, z.pullR = reach of the pull. The horizon breathes slowly and swells as the hole nears collapse.
           const R = z.pullR || r * 2.2, pulse = 1 + 0.05 * Math.sin(time * 5 + st.sd) + 0.16 * (1 - Math.min(1, life / max)), core = clamp(r * 0.42, 7, 40) * vis * pulse, h = 26 + core, c = VOIDC;   // floats above the slimes it is crushing
           st.r = R; st.core = core;
-          D.push(DECAL.DISC, z.x, z.y, R * vis, col('#12021f'), 1, 0.42, 0, 0);           // gravity well: the ground inside the pull radius darkens
-          D.push(DECAL.ACCRETION, z.x, z.y, Math.max(r * 1.5, R * 0.62) * vis, c, 1.25, 0.85 * vis, 0, 1, st.sd);
-          S.push(z.x, h, z.y, core * 4.6, c, 1.1, 0.4 * vis, SHAPE.GLOW);                 // lensed halo
-          S.push(z.x, h, z.y, core * 3.4, col('#ffb86b'), 1.7, 0.95 * vis, SHAPE.RING, 0, 0.36);   // accretion ring seen edge-on, tilted like the camera sees a flat disc
+          D.push(DECAL.DISC, z.x, z.y, R * vis, col('#12021f'), 1, 0.4, 0, 0);           // gravity well: the ground inside the pull radius darkens
+          D.push(DECAL.ACCRETION, z.x, z.y, Math.max(r * 1.5, R * 0.62) * vis, c, 1.15, 0.8 * vis, 0, 1, st.sd);
+          S.push(z.x, h, z.y, core * 4.2, c, 1.0, 0.3 * vis, SHAPE.GLOW);                 // lensed halo
+          S.push(z.x, h, z.y, core * 3.4, col('#ff9a3d'), 1.5, 0.9 * vis, SHAPE.RING, 0, 0.36);   // accretion ring seen edge-on, tilted like the camera sees a flat disc
           S.push(z.x, h, z.y, core * 2.0, DARK, 1, 1, SHAPE.DOT, 0, 1, false);            // the hole itself: truly black
-          S.push(z.x, h, z.y, core * 2.3, col('#d9a8ff'), 1.6, 0.9 * vis, SHAPE.RING);  // photon ring hugging the horizon
+          S.push(z.x, h, z.y, core * 2.3, col('#c27dff'), 1.5, 0.9 * vis, SHAPE.RING);  // photon ring hugging the horizon
           r = R;
           st.pt += dt * (26 + r * 0.25);
           while (st.pt >= 1) {                                                            // matter spiralling in from the rim
-            st.pt -= 1; const f = ps.begin(rnd() < 0.3 ? SHAPE.SPARK : SHAPE.GLOW, true); ps.ramp(c, 2.2, col('#ffe2c2'), 2.6);
+            st.pt -= 1; const f = ps.begin(rnd() < 0.3 ? SHAPE.SPARK : SHAPE.GLOW, true); ps.ramp(c, 1.9, col('#ffa35c'), 1.8);
             f.orbit = true; f.x = z.x; f.y = rr(3, 9); f.z = z.y; f.vx = r * rr(0.75, 1.02); f.vy = rnd() * TAU; f.vz = rr(2.6, 4.2); f.grav = (h - 6) / 0.85; f.drag = 0.08;
             f.life = rr(0.7, 1.0); f.s0 = rr(3, 5.5); f.s1 = 1.2; f.stretch = 0.02; f.fadeIn = 0.15; ps.put();
           }
@@ -509,13 +512,13 @@ export class FxLayer {
           break;
         }
         case 'staticfield': {
-          D.push(DECAL.STATIC, z.x, z.y, r * vis, STATICC, 1.5, 0.9 * vis, 0, 1, st.sd);
+          D.push(DECAL.STATIC, z.x, z.y, r * vis, STATICC, 1.15, 0.75 * vis, 0, 1, st.sd);
           // two or three arcs crawling over the ground between random points of the field
           seed((st.sd * 100 | 0) + Math.floor(time * 14) * 31);
           const n = r > 70 ? 3 : 2;
           for (let k = 0; k < n; k++) {
             const a0 = srnd() * TAU, a1 = a0 + 1.2 + srnd() * 2.6, d0 = (0.3 + srnd() * 0.65) * r, d1 = (0.3 + srnd() * 0.65) * r;
-            this.bolt(z.x + Math.cos(a0) * d0, 3, z.y + Math.sin(a0) * d0, z.x + Math.cos(a1) * d1, 3, z.y + Math.sin(a1) * d1, 7, STATICC, 1.6, 0.85 * vis, (st.sd * 77 | 0) + k * 13, 7, 0.25);
+            this.bolt(z.x + Math.cos(a0) * d0, 3, z.y + Math.sin(a0) * d0, z.x + Math.cos(a1) * d1, 3, z.y + Math.sin(a1) * d1, 5, STATICC, 1.3, 0.8 * vis, (st.sd * 77 | 0) + k * 13, 7, 0.25);
           }
           if ((st.pt += dt * 9 * vis) >= 1) { st.pt -= 1; const a = rnd() * TAU, d = Math.sqrt(rnd()) * r, f = ps.begin(SHAPE.SPARK, true); ps.ramp(WHITE, 2.4, STATICC, 1); f.x = z.x + Math.cos(a) * d; f.y = 3; f.z = z.y + Math.sin(a) * d; f.vx = rnds(40); f.vz = rnds(40); f.vy = rr(50, 120); f.grav = 300; f.life = 0.25; f.s0 = 2.4; f.s1 = 0.5; f.stretch = 0.04; ps.put(); }
           break;

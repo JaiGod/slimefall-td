@@ -10,7 +10,7 @@
  * Both use premultiplied blending, so an instance can glow (additive) or occlude (dark scorch, void core).
  */
 import * as THREE from 'three';
-import { GLSL_NOISE, FX_MAT, PREMULT } from './core.js';
+import { GLSL_NOISE, GLSL_GRADE, FX_GRADE, FX_MAT, PREMULT } from './core.js';
 
 const PLANE = new THREE.PlaneGeometry(1, 1);
 function instanced(data, stride, names) {
@@ -39,29 +39,28 @@ void main(){
 const L_FRAG = /* glsl */`
 uniform float uTime;
 varying vec3 vL; varying float vHw; varying vec4 vCol; varying vec3 vPar;
-${GLSL_NOISE}
+${GLSL_NOISE}${GLSL_GRADE}
 void main(){
   float dx = max(max(-vL.x, vL.x - vL.z), 0.0) / vHw, d = sqrt(dx * dx + vL.y * vL.y);
   if (d >= 1.0) discard;
-  float g = 1.0 - d, glow = g * g, core = smoothstep(vPar.y, vPar.y * 0.4, d), occ = 0.0;
+  float g = 1.0 - d, glow = g * g, core = vPar.y > 0.001 ? smoothstep(vPar.y, vPar.y * 0.4, d) : 0.0, occ = 0.0;   // (smoothstep with equal edges is undefined: a core of 0 used to fill the whole line)
   vec3 c;
-  if (vPar.x < 0.5) c = vCol.rgb * glow * 0.85 + mix(vCol.rgb, vec3(1.0), 0.6) * core * 1.1;                       // energy: tinted halo, white core
+  if (vPar.x < 0.5) c = vCol.rgb * glow * 0.8 + mix(vCol.rgb, vec3(1.0), 0.3) * core * 0.9;                        // energy: tinted halo, hotter core of the same hue
   else if (vPar.x < 1.5) {                                                                                // flame: turbulence scrolling away from the nozzle
     float n = fbm(vec2(vL.x * 0.07 - uTime * 11.0, vL.y * 1.4 + vPar.z * 9.0));
     glow *= smoothstep(0.15, 0.75, n + g * 0.6) * 1.4; core *= 0.4 + n * 0.7;
-    c = vCol.rgb * glow + vec3(1.0, 0.8, 0.45) * core * 0.9;
+    c = vCol.rgb * glow + vec3(1.0, 0.6, 0.18) * core * 0.75;
   } else if (vPar.x < 2.5) { c = vCol.rgb * glow * (1.0 - core) * 1.6; occ = core * 0.92; }                 // void: dark heart, violet sheath
   else c = vCol.rgb * g * (0.6 + 0.4 * g);                                                                // trail: plain soft ribbon
   float a = vCol.a;
-  gl_FragColor = vec4(c * a, occ * a);
-  #include <colorspace_fragment>
+  gl_FragColor = fxOut(c * a, occ * a, 1.0);
 }`;
 
 export class LineBatch {
   constructor(ctx, cap = 2048, order = 7) {
     this.cap = cap; this.n = 0; this.data = new Float32Array(cap * 16);
     const { geo, ib } = instanced(this.data, 16, ['aA', 'aB', 'aC', 'aD']); this.geo = geo; this.ib = ib;
-    this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: L_VERT, fragmentShader: L_FRAG, uniforms: { uTime: { value: 0 } } });
+    this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: L_VERT, fragmentShader: L_FRAG, uniforms: { uTime: { value: 0 }, uFxG: FX_GRADE } });
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; ctx.scene.add(this.mesh);
   }
   begin(time) { this.n = 0; this.mat.uniforms.uTime.value = time; }
@@ -90,7 +89,7 @@ void main(){
 const D_FRAG = /* glsl */`
 uniform float uTime;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vT; varying vec2 vU;
-${GLSL_NOISE}
+${GLSL_NOISE}${GLSL_GRADE}
 vec2 rot(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(p.x * c - p.y * s, p.x * s + p.y * c); }
 void main(){
   vec2 uv = vUv; float r = length(uv); if (r > 1.0) discard;
@@ -118,14 +117,14 @@ void main(){
     float band = smoothstep(0.3, 0.42, r) * (1.0 - smoothstep(0.62, 1.0, r));
     vec2 q = rot(uv, uTime * 5.0 + 3.2 / (r + 0.18) + sd); float n = fbm(vec2(q.x * 2.0, q.y * 7.0) + sd * 3.0);
     float n2 = fbm(rot(uv, uTime * 3.1 + 2.2 / (r + 0.25)) * 5.0);
-    a = band * (0.25 + 1.6 * n * n2); c = mix(c, vec3(1.0, 0.95, 0.9), smoothstep(0.62, 0.36, r) * 0.8); add = 1.0;
+    a = band * (0.08 + 1.5 * n * n2); c = mix(c, vec3(1.0, 0.62, 0.42), smoothstep(0.6, 0.34, r) * 0.7); add = 1.0;   // violet streaks heating to amber at the inner edge
   } else if (t < 7.5) {                                                                                                   // goo splat: lobed blob, wet highlight
     float n = fbm(uv * 1.9 + sd * 19.0), e = 0.6 + 0.26 * sin(an * 5.0 + sd * 40.0) * sin(an * 3.0 - sd * 11.0) + (n - 0.5) * 0.3;
     occ = smoothstep(e, e - 0.12, r); c *= 0.62 + 0.5 * smoothstep(e, 0.0, r); c += vec3(0.5) * smoothstep(0.2, 0.05, length(uv - vec2(-0.16, 0.2))) * occ;
     a = occ; add = 0.0;
   } else if (t < 8.5) {                                                                                                   // static field: faint disc, crawling crackle
     float fl = floor(uTime * 16.0), n = fbm(uv * 3.1 + fl * 7.31 + sd), web = pow(1.0 - abs(sin(n * 17.0)), 9.0);
-    a = (1.0 - smoothstep(0.94, 1.0, r)) * (0.05 + 0.4 * smoothstep(0.82, 0.97, r)) + web * (1.0 - r * r) * 0.75; add = 1.0;
+    a = (1.0 - smoothstep(0.96, 1.0, r)) * (0.012 + 0.32 * smoothstep(0.9, 0.975, r)) + web * (1.0 - r * r) * 0.55; add = 1.0;
   } else if (t < 9.5) { float f = abs(cos(an * 3.0 + sd)), e = 0.4 + 0.55 * f * f * f + (fbm(uv * 5.0 + sd) - 0.5) * 0.2;        // frost star
     a = smoothstep(e, e - 0.2, r) * (0.55 + 0.45 * fbm(uv * 9.0)); occ = a * 0.35; }
   else if (t < 10.5) {                                                                                                    // arcane circle
@@ -136,15 +135,13 @@ void main(){
   else {                                                                                                                  // landing marker: growing shadow, closing ring
     occ = (1.0 - smoothstep(0.1 + 0.3 * k, 0.25 + 0.45 * k, r)) * 0.42;
     a = smoothstep(0.07, 0.0, abs(r - 0.92)) * 0.55 + smoothstep(0.09, 0.0, abs(r - mix(0.92, 0.2, k))) * 0.9;
-    gl_FragColor = vec4(c * a * vCol.a, occ * vCol.a);
-    #include <colorspace_fragment>
+    gl_FragColor = fxOut(c * a * vCol.a, occ * vCol.a, 1.0);
     return;
   }
   occ = mix(max(occ, a), occ, add);             // add = 0 → the colour is painted on (occludes), add = 1 → it only glows
   a *= vCol.a; occ *= vCol.a;
   if (a < 0.003 && occ < 0.003) discard;
-  gl_FragColor = vec4(c * a, occ);
-  #include <colorspace_fragment>
+  gl_FragColor = fxOut(c * a, occ, add);
 }`;
 
 const SHOT = 16, MAX_SHOTS = 256;
@@ -153,7 +150,7 @@ export class DecalBatch {
   constructor(ctx, cap = 448, order = 4) {
     this.cap = cap; this.n = 0; this.data = new Float32Array(cap * 16);
     const { geo, ib } = instanced(this.data, 16, ['aP', 'aC', 'aT', 'aU']); this.geo = geo; this.ib = ib;
-    this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: D_VERT, fragmentShader: D_FRAG, uniforms: { uTime: { value: 0 } },
+    this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: D_VERT, fragmentShader: D_FRAG, uniforms: { uTime: { value: 0 }, uFxG: FX_GRADE },
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; ctx.scene.add(this.mesh);
     this.shots = new Float32Array(MAX_SHOTS * SHOT); this.live = 0; // packed: live shots occupy [0, live)

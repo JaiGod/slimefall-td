@@ -13,7 +13,7 @@
  * follow simulation objects (projectile halos, beam ends, black-hole discs).
  */
 import * as THREE from 'three';
-import { GLSL_NOISE, FX_MAT, PREMULT } from './core.js';
+import { GLSL_NOISE, GLSL_GRADE, FX_GRADE, FX_MAT, PREMULT } from './core.js';
 
 /** Particle / sprite shapes (the `type` field). */
 export const SHAPE = { GLOW: 0, SPARK: 1, PUFF: 2, SHARD: 3, DROP: 4, RING: 5, STAR: 6, HEART: 7, DOT: 8, BUBBLE: 9, FLARE: 10, FLASH: 11 };
@@ -24,7 +24,7 @@ float fxShape(float t, vec2 uv, float sd, float k, inout vec3 c){
   float r = length(uv), a;
   if (t < 0.5) { a = max(0.0, exp(-r * r * 3.6) - 0.027); }                                             // soft glow
   else if (t < 1.5) { float w = 1.0 - smoothstep(0.0, 1.0, abs(uv.y)); float l = 1.0 - smoothstep(0.2, 1.0, abs(uv.x));  // spark: hot streak
-    a = w * w * l; c += vec3(0.9) * w * w * w * l; }
+    a = w * w * l; c += (c * 0.5 + 0.25) * w * w * w * l; }
   else if (t < 2.5) { float n = fbm(uv * 1.6 + sd * 23.0 + vec2(0.0, -k * 0.9)); a = smoothstep(1.0, 0.2, r + (n - 0.5) * 0.9); a *= a; // billowing puff
     c *= 0.7 + n * 0.6; }
   else if (t < 3.5) { float d = abs(uv.x) * 1.9 + abs(uv.y); a = step(d, 1.0); c *= uv.x * (uv.y + 0.3) > 0.0 ? 1.25 : 0.6; }    // faceted shard
@@ -37,9 +37,9 @@ float fxShape(float t, vec2 uv, float sd, float k, inout vec3 c){
   else if (t < 8.5) { a = smoothstep(1.0, 0.55, r); }                                                     // crisp dot
   else if (t < 9.5) { a = smoothstep(0.17, 0.0, abs(r - 0.8)) * 0.9 + (1.0 - smoothstep(0.0, 0.8, r)) * 0.16 // bubble: rim + sheen
     + smoothstep(0.26, 0.06, length(uv - vec2(-0.34, 0.4))) * 0.85; a = min(a, 1.0) * step(r, 1.0); }
-  else if (t < 10.5) { float g = max(0.0, 1.0 - r); a = g * g * (0.35 + 0.16 / (r + 0.16)); c += vec3(1.0) * smoothstep(0.3, 0.0, r) * 0.5; } // flare: glow with a white-hot centre
+  else if (t < 10.5) { float g = max(0.0, 1.0 - r); a = g * g * (0.3 + 0.14 / (r + 0.16)); c += (c * 0.6 + 0.22) * smoothstep(0.22, 0.0, r) * 0.6; } // flare: glow with a small hot centre in its own hue
   else { float an = atan(uv.y, uv.x); float ray = 0.55 + 0.45 * sin(an * 6.0 + sd * 40.0) * sin(an * 9.0 - sd * 17.0); // muzzle / impact flash: ragged star
-    float g = max(0.0, 1.0 - r / (0.45 + 0.55 * ray)); a = g * g; c += vec3(1.0) * g * g * g; }
+    float g = max(0.0, 1.0 - r / (0.45 + 0.55 * ray)); a = g * g; c += (c * 0.6 + 0.3) * g * g * g; }
   return a;
 }`;
 
@@ -86,12 +86,11 @@ void main(){
 const FRAG = /* glsl */`
 uniform float uAdd;
 varying vec2 vUv; varying vec4 vCol; varying vec3 vPar;
-${GLSL_SHAPES}
+${GLSL_SHAPES}${GLSL_GRADE}
 void main(){
   vec3 c = vCol.rgb; float a = fxShape(vPar.x, vUv, vPar.y, vPar.z, c) * vCol.a;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(c * a, a * (1.0 - uAdd));
-  #include <colorspace_fragment>
+  gl_FragColor = fxOut(c * a, a * (1.0 - uAdd), uAdd);
 }`;
 
 class Batch {
@@ -102,7 +101,7 @@ class Batch {
     const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.data, STRIDE); ib.setUsage(THREE.DynamicDrawUsage);
     ['aP', 'aV', 'aC0', 'aC1', 'aM', 'aN'].forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
     geo.instanceCount = cap;
-    this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: { value: 0 }, uAdd: { value: additive ? 1 : 0 } } });
+    this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: { value: 0 }, uAdd: { value: additive ? 1 : 0 }, uFxG: FX_GRADE } });
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.visible = false;
     ctx.scene.add(this.mesh);
   }
@@ -182,12 +181,11 @@ void main(){
 }`;
 const S_FRAG = /* glsl */`
 varying vec2 vUv; varying vec4 vCol; varying vec3 vPar; varying float vAdd;
-${GLSL_SHAPES}
+${GLSL_SHAPES}${GLSL_GRADE}
 void main(){
   vec3 c = vCol.rgb; float a = fxShape(vPar.x, vUv, vPar.y, vPar.z, c) * vCol.a;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(c * a, a * (1.0 - vAdd));
-  #include <colorspace_fragment>
+  gl_FragColor = fxOut(c * a, a * (1.0 - vAdd), vAdd);
 }`;
 
 export class SpriteBatch {
@@ -196,7 +194,7 @@ export class SpriteBatch {
     const geo = new THREE.InstancedBufferGeometry(); geo.setIndex(PLANE.index); geo.setAttribute('position', PLANE.attributes.position);
     const ib = this.ib = new THREE.InstancedInterleavedBuffer(this.data, 12); ib.setUsage(THREE.DynamicDrawUsage);
     ['aP', 'aC', 'aT'].forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
-    this.geo = geo; this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: S_VERT, fragmentShader: S_FRAG });
+    this.geo = geo; this.mat = new THREE.ShaderMaterial({ ...FX_MAT, ...PREMULT, vertexShader: S_VERT, fragmentShader: S_FRAG, uniforms: { uFxG: FX_GRADE } });
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; ctx.scene.add(this.mesh);
   }
   begin() { this.n = 0; }

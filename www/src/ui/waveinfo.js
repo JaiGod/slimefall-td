@@ -23,7 +23,7 @@ export function slimeTip(def) {
   if (def.armor) out.push('Armoured: weak hits are mostly absorbed unless they pierce armour.');
   if (def.ai === 'leap') out.push('Leaps ahead along the road.'); if (def.ai === 'heal') out.push('Heals slimes around it. Pop it first.'); if (def.ai === 'emp') out.push('Stuns nearby towers.');
   if (def.rare) out.push('Rare. Pays a fortune if you pop it before it escapes.');
-  if (!out.length) out.push(def.children?.length > 1 ? `Splits into ${def.children.length} smaller slimes.` : def.children?.length ? `Pops into a ${ENEMIES[def.children[0]].name}.` : 'The smallest slime. One pop and it is gone.');
+  if (!out.length) out.push(def.children?.length > 1 ? `Splits into ${def.children.length} smaller slimes.` : def.children?.length ? `Pops into ${/^[AEIOU]/.test(ENEMIES[def.children[0]].name) ? 'an' : 'a'} ${ENEMIES[def.children[0]].name}.` : 'The smallest slime. One pop and it is gone.');
   return out.join(' ');
 }
 

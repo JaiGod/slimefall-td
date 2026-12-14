@@ -3,7 +3,7 @@
  * never hard-coded inside engine logic.
  */
 
-export const VERSION = '1.0.0';
+export const VERSION = '2.0.0';
 export const W = 1280;            // logical field width  (32 grid units * 40px)
 export const H = 720;             // logical field height (18 grid units * 40px)
 export const GRID = 40;           // map authoring unit
@@ -15,9 +15,11 @@ export const MAX_ENEMIES = 1800;  // hard safety cap
 /** Per-step budget for one-shot visual events (game.fx). A 1,000-slime wave lands hundreds of hits per step;
  *  the renderer only needs a readable sample. `step` is the overall cap; the rest are per-type caps. */
 export const FX_CAP = { step: 60, hit: 22, sampled: 10, death: 14, boom: 10, wave: 8, muzzle: 10 };
-/** Of the ordinary (non-crit, non-heavy) hits, 1 in HIT_SAMPLE is reported; 1 in DOT_SAMPLE for burn/poison ticks. */
+/** Of the ordinary (non-crit, non-heavy) hits, 1 in HIT_SAMPLE is reported. Burn/poison ticks are summed per slime and
+ *  reported every DOT_REPORT seconds as one number; 1 in DOT_SAMPLE of those totals is shown. */
 export const HIT_SAMPLE = 4;
-export const DOT_SAMPLE = 8;
+export const DOT_SAMPLE = 2;
+export const DOT_REPORT = 1;
 /** A hit counts as "heavy" (always reported, bigger number) at this share of a behemoth's max HP. */
 export const HEAVY_HIT = 0.02;
 /** Pull / knockback resistance. Flying slimes are only half-affected (contract §4.3). */

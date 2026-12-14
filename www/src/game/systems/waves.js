@@ -56,7 +56,19 @@ export class WaveManager {
     this.emit('waveReward', { wave: this.wave, base: Math.floor(base * k), perfect: Math.floor(perfectBonus * k), streak, streakBonus: Math.floor(streakBonus * k), total: cash, gems, xp, isPerfect: perfect, boss: !!w.boss, elite: !!w.elite });
   }
 
-  finishWave() {
+  /**
+   * "Send next": the whole wave has spawned and the player calls the next one while slimes are still on the road.
+   * The wave is closed first, so its bonus, farm income and hero XP are paid exactly as if it had been cleared;
+   * anything that leaks afterwards counts against the new wave's perfect bonus.
+   */
+  sendNext() {
+    if (this.over || !this.waveActive || this.queue.length || this.wave >= this.endWave) return false;
+    this.finishWave(true);
+    return true;
+  }
+
+  /** `early` = closed by sendNext() with slimes still alive: no checkpoint (it would drop them), and the next wave starts at once. */
+  finishWave(early = false) {
     this.waveActive = false; this.session.waves++;
     if (!this.sandbox) this.waveReward();
     for (const t of this.towers) {
@@ -74,6 +86,7 @@ export class WaveManager {
     this.emit('waveEnd', this.wave);
     if (this.wave % 10 === 0) this.rollWeather();
     if (this.wave >= this.endWave) { this.gameOver(true); return; }
+    if (early) { this.startWave(); return; }
     this.emit('checkpoint', this.serialize());
     if (this.autoStart) this.startWave();
   }

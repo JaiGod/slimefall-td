@@ -76,3 +76,21 @@ played slightly quieter with the treble rolled off between waves.
 
 All sound effects are synthesized at run time by `www/src/audio.js` (WebAudio oscillators and filtered
 noise). There are no sound-effect files, so nothing to license.
+
+## Third-party code
+
+Shipped with the game in `www/vendor/three/` (nothing is loaded from a network at run time):
+
+| What | Author | Licence | Used for |
+|---|---|---|---|
+| [three.js](https://threejs.org) r170 — core, `GLTFLoader`, `EffectComposer` / `RenderPass` / `ShaderPass` / `UnrealBloomPass` / `OutputPass`, `RoomEnvironment`, `BufferGeometryUtils`, `SkeletonUtils` | three.js authors | MIT (`www/vendor/three/LICENSE`) | the 3D renderer |
+| `meshopt_decoder.module.js`, from [meshoptimizer](https://github.com/zeux/meshoptimizer) | Arseny Kapoulkine | MIT | decoding the compressed models |
+
+Development tools only (not shipped): Blender as a Python module (`bpy`, GPL) builds the models; glTF Transform and
+meshoptimizer compress them; Playwright drives the screenshot tool; Capacitor and Electron wrap the game for
+phones and desktops.
+
+## Everything else
+
+Game design, code, 3D models, maps, slimes, text and UI are original work for Slimefall TD, released under the
+MIT licence (see `LICENSE`).

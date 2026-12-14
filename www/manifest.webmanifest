@@ -1,7 +1,7 @@
 {
   "name": "Slimefall TD",
   "short_name": "Slimefall",
-  "description": "An original tower defense game: 28 towers, 420 upgrades, heroes, bosses and roguelike Expeditions.",
+  "description": "An original tower defense game in full 3D: 35 towers, 470 upgrades, heroes, bosses and roguelike Expeditions.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",

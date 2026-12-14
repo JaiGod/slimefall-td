@@ -17,6 +17,7 @@ import { DIFFICULTIES, VERSION } from './config.js';
 import { MAP_MAP, CAMPAIGN, TIER_INFO } from './data/maps.js';
 import { STORY, ENDING, MODIFIERS, currentSeason } from './data/meta.js';
 import { TOWERS, TOWER_MAP } from './data/towers.js';
+import { ENEMIES } from './data/enemies.js';
 import { HEROES } from './data/heroes.js';
 import { mulberry32, hashStr, dayKey, decode, fmt } from './util.js';
 
@@ -69,7 +70,8 @@ class App {
     const p = this.profile;
     cfg = { relics: p.equipped.slice(), heroId: p.hero, ...cfg };
     const story = STORY[cfg.mapId];
-    if (!checkpoint && story && !p.seen[cfg.mapId] && cfg.mode !== 'sandbox') {
+    // the story belongs to the campaign: a Daily, Expedition or Challenge that happens to visit a map first must not play (and use up) its chapter
+    if (!checkpoint && story && !p.seen[cfg.mapId] && ['campaign', 'coop', undefined].includes(cfg.mode)) {
       p.seen[cfg.mapId] = true; this.save();
       return Menus.cutscene(this, story, () => this.startGame(cfg));
     }
@@ -101,6 +103,7 @@ class App {
     const g = this.game;
     if (g && this.hud) {
       g.tick(dt);
+      this.fxSounds(g);   // before draw(): the renderer empties the event queue
       this.renderer.draw(g.paused ? 0 : dt * g.speed, this.hud.ui);
       this.hud.update(dt);
       // dynamic music intensity follows the action
@@ -110,16 +113,37 @@ class App {
     requestAnimationFrame(this.loop);
   }
 
+  /** Sounds for the big moments, read from the same one-shot event queue the renderer draws (audio.js throttles each name). */
+  fxSounds(g) {
+    if (!audio.sfxOn) return;
+    for (const ev of g.fx) {
+      switch (ev.type) {
+        case 'hit': if (ev.crit) audio.sfx('crit'); break;
+        case 'explosion': if (ev.implode) audio.sfx('void'); else if (ev.power >= 1) audio.sfx('explosionBig'); break;
+        case 'shockwave': if (ev.r >= 100) audio.sfx('shockwave'); break;
+        case 'meteor': audio.sfx('meteor'); break;
+        case 'muzzle': if (ev.def === 'bastion') audio.sfx('rail'); else if (ev.def === 'void') audio.sfx('void'); break;
+        case 'shieldhit': audio.sfx('shield'); break;
+        case 'shieldbreak': audio.sfx('shieldbreak'); break;
+        case 'teleport': audio.sfx('teleport'); break;
+      }
+    }
+    if (!g.paused) for (const t of g.towers) if (t.beamTo) { audio.sfx('flame'); break; }
+  }
+
   onGameEvent(type, d) {
     const g = this.game, hud = this.hud; if (!hud) return;
     switch (type) {
-      case 'wave': audio.sfx('wave'); hud.onWave(); if (d.boss) hud.banner('⚠️ BOSS WAVE', `Wave ${d.n}`, 'boss'); else if (d.elite) hud.banner('😈 ELITE WAVE', `Wave ${d.n} — swift & fortified`, 'elite'); break;
+      case 'wave': audio.sfx('wave'); hud.onWave(); if (d.boss) hud.banner('⚠️ BOSS WAVE', `Wave ${d.n}`, 'boss'); else if (d.elite) hud.banner('😈 ELITE WAVE', `Wave ${d.n} — swift & fortified`, 'elite');
+        // a specialist slime's first appearance: say what it does and how to answer it (the same tip the Almanac shows)
+        if (d.intro && ENEMIES[d.intro]) notify({ icon: '🆕', title: `New slime: ${ENEMIES[d.intro].name}`, sub: ENEMIES[d.intro].tip || '', cls: 'intro', ms: 9000 });
+        break;
       case 'boss': audio.sfx('boss'); hud.banner(`👑 ${d.def.name}`, d.def.title, 'boss'); break;
       case 'bossDefeated': audio.sfx('win'); if (Math.random() < 0.35) { const r = rollRelic(this.profile, Math.random() < 0.2 ? 'epic' : 'rare'); toast(`🏺 Relic found: ${r.relic.emoji} ${r.relic.name}${r.dupe ? ' (duplicate → gems)' : ''}`, 'good'); } break;
       case 'toast': toast(d); break;
       case 'weather': if (g.wave > 1) toast(`${d.emoji} Weather: ${d.name} — ${d.desc}`); break;
       case 'leak': audio.sfx('leak'); hud.el.lives.classList.remove('hurt'); void hud.el.lives.offsetWidth; hud.el.lives.classList.add('hurt'); break;
-      case 'waveReward': hud.waveClear(d); audio.sfx(d.isPerfect ? 'coin' : 'upgrade'); break;
+      case 'waveReward': hud.waveClear(d); audio.sfx(d.isPerfect ? 'perfect' : 'reward'); break;
       case 'waveEnd': this.flushSession(); break;
       case 'checkpoint': if (['campaign', 'endless'].includes(g.mode) && !g.cfg.coop) { this.profile.checkpoint = d; this.save(); } break;
       case 'win': this.endGame(true, d); break;
@@ -141,7 +165,7 @@ class App {
     const xp = s.pops * 0.02 + s.waves * 8 + (s.xp || 0), lv = addXp(p, xp);
     run.pops += s.pops; run.waves += s.waves; run.perfect += s.perfectWaves || 0; run.bestStreak = Math.max(run.bestStreak, s.bestStreak || 0); run.gems += s.gems; run.xp += Math.floor(xp); run.levels += lv;
     g.session = g.freshSession();
-    if (lv) { notify({ icon: '⭐', title: `Level ${p.level}`, sub: `${lv} research point${lv > 1 ? 's' : ''} to spend in the Research tree`, cls: 'level' }); audio.sfx('upgrade'); }
+    if (lv) { notify({ icon: '⭐', title: `Level ${p.level}`, sub: `${lv} research point${lv > 1 ? 's' : ''} to spend in the Research tree`, cls: 'level' }); audio.sfx('levelup'); }
     for (const a of checkAchievements(p)) notify({ icon: a.emoji, title: a.name, sub: `Achievement unlocked, +${a.gems} gems`, cls: 'achieve' });
     this.save();
   }
@@ -172,7 +196,7 @@ class App {
     const g = this.game, p = this.profile, cfg = g.cfg, run = this.run;
     this.flushSession();
     const dmg = this.recordGame(won) || [];
-    audio.sfx(won ? 'win' : 'lose');
+    audio.sfx(won ? 'victory' : 'defeat');
     p.checkpoint = null;
     const rewards = [];
     if (!g.sandbox) {

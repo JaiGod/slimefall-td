@@ -176,6 +176,7 @@ export class EnemyLayer {
     camera.updateMatrixWorld(); const cm = camera.matrixWorld.elements;
     this.right.set(cm[0], cm[1], cm[2]); this.up.set(cm[4], cm[5], cm[6]);
     const list = g.enemies, n = list.length;
+    const clip = this.ctx.env?.clip;
     // level of detail and shadow strategy follow the crowd size
     const crowd = n > 420;
     const geo = crowd || low ? this.geoLo : this.geoHi; if (this.body.mesh.geometry !== geo) this.body.mesh.geometry = geo;
@@ -187,9 +188,11 @@ export class EnemyLayer {
       const e = list[i]; if (e.dead) continue;
       if (e.boss && BOSS_RIGS[e.type]) { this.boss(e, t, dt, seen); continue; }
       const T = this.typeInfo(e), L = T.look, r = e.r, big = e.big;
-      const frozen = e.stunT > 0, hit = e.hitT > 0 ? e.hitT / 0.12 : 0;
+      const frozen = e.stunT > 0, hit = e.hitT > 0 ? (e.hitT / 0.12) * 0.4 : 0; // soft flash: under sustained fire a full-strength flash keeps slimes white
       // ── pose: a slime moves by bouncing; it stretches as it leaves the ground and flattens as it lands
-      const born = e.bornT > 0 ? 1 - e.bornT / 0.45 : 1;
+      let born = e.bornT > 0 ? 1 - e.bornT / 0.45 : 1;
+      // slimes queue up off-field and walk on past the gate: they exist for the sim, but on screen they come out of the portal and go into the gatehouse
+      if (clip && !e.fly) { const cl = clip[e.pi]; if (cl) { const k = Math.min((e.d - cl.d0 + 8) / 22, (cl.d1 + 8 - e.d) / 22); if (k <= 0) continue; if (k < 1) born *= k; } }
       const rate = (big ? 3.4 : 8.5) * (L.freq || 1) * Math.min(1.5, 0.55 + e.curSpeed / 160);
       const ph = t * rate + e.wob, s1 = frozen ? 0 : Math.sin(ph), up = frozen ? 0 : Math.max(0, s1);
       let lift = up * r * 0.32 * (L.hop ?? 1) * (big ? 0.35 : 1), sy = 1 + (frozen ? 0 : (s1 > 0 ? s1 * 0.16 : s1 * 0.2) * (big ? 1.25 : 1)) - hit * 0.14;

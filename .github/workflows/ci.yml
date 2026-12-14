@@ -12,7 +12,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: 🔍 Syntax check every module
-        run: for f in $(find www/src scripts -name '*.js' -o -name '*.mjs'); do node --check "$f" || exit 1; done
+        run: for f in $(find www/src www/sw.js scripts tools electron -name '*.js' -o -name '*.mjs' -o -name '*.cjs'); do node --check "$f" || exit 1; done
+      - name: 📦 Release check (offline list, versions, models, music, entry files)
+        run: node scripts/check-release.mjs
+      - name: 🌐 Site bundle builds and is complete
+        run: node scripts/build-site.mjs
       - name: 🤖 Headless bot plays every difficulty (crash + balance smoke test)
         run: |
           node scripts/simulate.mjs 4 easy

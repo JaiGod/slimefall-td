@@ -14,9 +14,9 @@
    | `ANDROID_KEY_ALIAS` | `slimefall` |
    | `ANDROID_KEY_PASSWORD` | key password |
 
-3. Push a tag (`v1.0.1`). The 📱 Android workflow now also outputs **`Slimefall-TD-playstore.aab`**.
+3. Push a tag (`v2.0.0`). The 📱 Android workflow now also outputs **`Slimefall-TD-playstore.aab`**.
 4. [Play Console](https://play.google.com/console) → Create app ($25 one-time fee):
-   - App ID is `io.github.jaineil32624.slimefall`. Change it in `capacitor.config.json` *before* the first upload, because it can never change after.
+   - App ID is `io.github.jaigod.slimefall`. Change it in `capacitor.config.json` *before* the first upload, because it can never change after.
    - Upload the `.aab` to **Internal testing** first, then Production.
    - **Content rating** questionnaire: cartoon violence only → Everyone / PEGI 3.
    - **Data safety**: no data collected (saves are local). Update this if you add a cloud backend.
@@ -36,7 +36,9 @@ Electron builds (`desktop.yml`) are unsigned. For stores, add code-signing certi
 
 ## ✅ Pre-launch QA
 - [ ] Play every map on Sprout to the end
-- [ ] Test on a low-end Android phone (particles "low" should hold 60fps)
+- [ ] Test on a low-end Android phone (Graphics "3D, low detail" should hold 60fps; "Classic 2D" is the fallback)
+- [ ] Listen to every music mood once (menu, three battle tracks, boss, victory, defeat) on the device
+- [ ] Store listing: credit the soundtrack (CREDITS.md) and do not describe the music as original
 - [ ] Rotate / background / resume the app mid-wave (auto-pause works)
 - [ ] Export → import save on another device
-- [ ] Bump `CACHE` in `www/sw.js` so PWA users get the update
+- [ ] Bump the version everywhere (`npm test` checks they agree) so PWA users get the update

@@ -16,7 +16,7 @@ import { audio } from '../audio.js';
 const KIND_LABEL = { proj: 'Projectile', beam: 'Beam', aoe: 'Pulse', aura: 'Aura', trap: 'Trap layer', orbit: 'Orbiting blades', support: 'Support', farm: 'Income',
   summon: 'Summoner', mortar: 'Artillery', siegebeam: 'Sustained beam', vortex: 'Singularity' };
 export const kindLabel = (k) => KIND_LABEL[k] || (k ? k[0].toUpperCase() + k.slice(1) : '');
-/** Damage types: label + the element colour shared with models and FX (docs/OVERHAUL_CONTRACT.md §4.5). */
+/** Damage types: label + the element colour shared with models and FX (docs/ARCHITECTURE.md, "Visual events"). */
 export const DTYPE = { sharp: ['Sharp', '#e5e7eb'], blast: ['Blast', '#ffb347'], fire: ['Fire', '#ff6a1f'], ice: ['Ice', '#8fe1ff'], energy: ['Energy', '#fff27a'],
   magic: ['Magic', '#c08bff'], poison: ['Poison', '#9bff3d'], nature: ['Nature', '#7ed957'] };
 export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
@@ -100,7 +100,7 @@ export function masteryRow(profile, id, extra = 0) {
   const m = masteryInfo((profile.mastery[id] || 0) + extra);
   return h('div.mastery', { title: m.next ? `${m.pops.toLocaleString()} of ${m.next.toLocaleString()} pops to ${MASTERY_RANKS[m.rank + 1].name}` : `${m.pops.toLocaleString()} pops — highest rank` },
     h('span.m-badge.r' + m.rank, m.rank ? ROMAN[m.rank] || 'VI' : '–'),
-    h('div.m-txt', h('b', `${m.name} mastery`), h('small', m.rank ? `Build cost −${Math.round(m.discount * 100)}%` : `${fmt(MASTERY_RANKS[1].pops - m.pops)} pops to the first perk`), bar(m.f, 'var(--brass)')));
+    h('div.m-txt', h('b', `${m.name} mastery`), h('small', m.rank ? `Build and upgrade cost −${Math.round(m.discount * 100)}%` : `${fmt(MASTERY_RANKS[1].pops - m.pops)} pops to the first perk`), bar(m.f, 'var(--brass)')));
 }
 
 const SELL_CONFIRM = 1500; // towers worth at least this much ask before selling
@@ -113,7 +113,7 @@ export class TowerPanel {
 
   render(t, side) {
     const hud = this.hud, g = hud.game, s = t.eff, def = t.def, roster = !t.hero && !t.fusion;
-    const R = (this.refs = { t, abil: [], sig: this.sig(t), armed: false });
+    const R = (this.refs = { t, abil: [], sig: this.sig(t) });
     const lvl = t.hero ? `Level ${t.level}` : def.levels ? `Mk ${ROMAN[t.vis]}` : `Level ${t.vis}`;
     const cat = t.hero ? 'Hero' : t.fusion ? 'Fusion' : CATEGORIES.find((c) => c.id === def.cat)?.name || '';
     side.append(h('div.tp-head', { style: { '--tc': def.color } },
@@ -171,19 +171,26 @@ export class TowerPanel {
       `Fuse into ${fu.recipe.emoji} ${fu.recipe.name}`, h('b', '$' + fmt(fu.cost))));
 
     const nosell = g.mods.has('nosell') && !g.sandbox, value = g.sellValue(t);
-    R.sell = h('button.btn.sell', { disabled: nosell, onclick: () => this.sell(t) }, nosell ? 'No refunds this game' : ['Sell', h('b', '$' + fmt(value))]);
+    // the "tap again" state lives on the panel, not on this render: the panel is rebuilt whenever the tower changes
+    // (a veterancy star mid-fight, say) and the second tap must still sell
+    const armed = this.armed(t);
+    R.sell = h('button.btn.sell' + (armed ? '.armed' : ''), { disabled: nosell, onclick: () => this.sell(t) }, nosell ? 'No refunds this game' : [armed ? 'Tap again to sell' : 'Sell', h('b', '$' + fmt(value))]);
     side.append(R.sell);
     this.tick();
   }
 
+  armed(t) { return !!this.arm && this.arm.t === t && performance.now() < this.arm.until; }
+
   /** Expensive towers need a second tap within 3 s — a mis-tap on a phone should not cost a Mk V. */
   sell(t) {
     const hud = this.hud, g = hud.game, R = this.refs, value = g.sellValue(t);
-    if (value >= SELL_CONFIRM && !g.sandbox && !R.armed) {
-      R.armed = true; R.sell.classList.add('armed'); R.sell.replaceChildren('Tap again to sell', h('b', '$' + fmt(value)));
-      clearTimeout(this.armT); this.armT = setTimeout(() => { if (this.refs === R && R.sell.isConnected) { R.armed = false; R.sell.classList.remove('armed'); R.sell.replaceChildren('Sell', h('b', '$' + fmt(value))); } }, 3000);
+    if (value >= SELL_CONFIRM && !g.sandbox && !this.armed(t)) {
+      this.arm = { t, until: performance.now() + 3000 };
+      R.sell.classList.add('armed'); R.sell.replaceChildren('Tap again to sell', h('b', '$' + fmt(value)));
+      clearTimeout(this.armT); this.armT = setTimeout(() => { const now = this.refs; if (now?.t === t && now.sell.isConnected) { now.sell.classList.remove('armed'); now.sell.replaceChildren('Sell', h('b', '$' + fmt(g.sellValue(t)))); } }, 3000);
       return;
     }
+    this.arm = null;
     hud.bankDamage(t);
     if (g.sell(t)) { audio.sfx('sell'); hud.floatGain(`+$${fmt(value)}`); hud.deselect(); }
   }

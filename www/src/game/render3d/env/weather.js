@@ -55,7 +55,7 @@ export class ParticleField {
 const PRECIP = {
   rain: { size: 1.1, len: 26, vx: -150, vy: -1050, color: '#d4e2f8', alpha: 0.3 },
   storm: { size: 1.2, len: 36, vx: -330, vy: -1250, color: '#d4e2f8', alpha: 0.4 },
-  snow: { size: 3.0, vx: -22, vy: -62, sway: 14, color: '#ffffff', alpha: 0.92 },
+  snow: { size: 2.5, vx: -22, vy: -62, sway: 14, color: '#f4f8ff', alpha: 0.8 },   // small and slightly soft: on night maps full-size white flakes read as noise over the fight
 };
 // ambient mote presets by kind (theme supplies colour, count, size, rise, drift)
 const MOTE = {

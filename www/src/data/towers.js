@@ -1,5 +1,5 @@
 /**
- * towers.js — the full tower roster (28 towers × 3 paths × 5 tiers = 420 upgrades) plus five SIEGE towers.
+ * towers.js — the full tower roster: 30 towers × 3 paths × 5 tiers = 450 upgrades, plus five SIEGE towers × 4 Marks = 20 (35 towers, 470 upgrades).
  *
  * BASE STATS (all optional depending on `kind`):
  *   kind     proj | beam | aoe | aura | trap | orbit | support | farm | summon | mortar | siegebeam | vortex
@@ -484,7 +484,7 @@ export const CATEGORIES = [
   { id: 'siege', name: 'Siege', emoji: '💥' },
 ];
 
-/** Human readable descriptions auto-generated from upgrade mods (keeps 420 upgrades maintainable). */
+/** Human readable descriptions auto-generated from upgrade mods (keeps 470 upgrades maintainable). */
 const LABELS = {
   dmg: (v) => `${v > 0 ? '+' : ''}${v} damage`, pierce: (v) => `+${v} pierce`, count: (v) => `+${v} projectiles`,
   rateX: (v) => `${Math.round((1 / v - 1) * 100)}% faster attacks`, rangeX: (v) => `+${Math.round((v - 1) * 100)}% range`,

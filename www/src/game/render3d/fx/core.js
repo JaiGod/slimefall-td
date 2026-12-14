@@ -51,6 +51,28 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 float fbm(vec2 p){ return vnoise(p) * 0.62 + vnoise(p * 2.13 + 7.1) * 0.38; }
 `;
 
+/**
+ * Output stage shared by every FX shader: uFxG = (gain of additive light, soft limit of the brightest channel, 1 = canvas).
+ *
+ * Effects are authored as HDR light, premultiplied: rgb is added, `occ` hides what is behind. Two things used to bleach them:
+ *  · Inside the post chain the values also feed bloom and then ACES, which turns anything bright to cream. So there the
+ *    additive light is turned down, and in both modes the brightest channel is limited softly with the channel ratios
+ *    kept: a stack of sprites saturates to its own hue first and only whitens where many overlap.
+ *  · Without post the canvas blends *encoded* values. Encoding a faint glow before adding it (the stock
+ *    <colorspace_fragment>) lifts it enormously — 0.01 becomes 0.10 — so every soft halo turned into a milky disc.
+ *    There, additive light is added as-is (close to a linear add over mid-tones) and only painted colour is encoded.
+ */
+export const FX_GRADE = { value: new THREE.Vector3(1, 3, 0) };
+export const GLSL_GRADE = /* glsl */`
+uniform vec3 uFxG;
+vec4 fxOut(vec3 rgb, float occ, float add){
+  rgb *= mix(1.0, uFxG.x, add);
+  float m = max(rgb.r, max(rgb.g, rgb.b)), k = uFxG.y * 0.55;
+  if (m > k) rgb *= (k + (uFxG.y - k) * (1.0 - exp(-(m - k) / (uFxG.y - k)))) / m;
+  if (uFxG.z > 0.5 && add < 0.5) rgb = pow(rgb / max(occ, 1e-3), vec3(0.4545)) * occ;
+  return vec4(rgb, occ);
+}`;
+
 /** Material defaults shared by every transparent FX batch. */
 export const FX_MAT = { transparent: true, depthWrite: false, toneMapped: false, fog: false };
 /** Premultiplied "over" blending: rgb is added as-is, alpha only occludes. One batch can then mix additive (a = 0) and opaque (a = 1) instances. */

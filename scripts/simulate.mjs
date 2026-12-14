@@ -15,7 +15,8 @@
  */
 import { Game } from '../www/src/game/game.js';
 import { CAMPAIGN } from '../www/src/data/maps.js';
-import { ENEMIES } from '../www/src/data/enemies.js';
+import { ENEMIES, UNLOCK_WAVE } from '../www/src/data/enemies.js';
+import { TOWERS } from '../www/src/data/towers.js';
 import { TOWER_MAP } from '../www/src/data/towers.js';
 import { FX_CAP } from '../www/src/config.js';
 import { mulberry32 } from '../www/src/util.js';
@@ -23,6 +24,9 @@ import { mulberry32 } from '../www/src/util.js';
 const N = +process.argv[2] || 8, DIFF = process.argv[3] || 'normal';
 const SIEGE = ['arcane', 'nexus', 'inferno', 'bastion', 'void'];
 const ROSTER = ['pebble', 'thorn', 'beetle', 'crab', 'tesla', 'ember', 'hawk', 'mole', 'prism', 'rail', 'star', 'roost', 'orrery', 'blade', 'lantern', 'frost', 'beacon', 'hive', ...SIEGE];
+/** Flyers first appear one wave after this; trap layers and summoners cannot touch them, so those stay on the road. */
+const AIR_FROM = UNLOCK_WAVE[Object.keys(ENEMIES).find((k) => ENEMIES[k].fly)] - 1, GROUND_ONLY = ['trap', 'summon', 'farm'];
+dataCheck();
 const results = [];
 for (let gi = 0; gi < N; gi++) {
   const map = CAMPAIGN[(gi * 3) % CAMPAIGN.length];
@@ -32,6 +36,7 @@ for (let gi = 0; gi < N; gi++) {
   try {
     if (g.cash - g.heroCost('mossa') >= 250) g.placeHero('mossa', ...spot(g, r));
     const plan = new Map(); // tower -> [main, second]
+    let built = 0;
     while (!g.over) {
       if (!g.waveActive) {
         for (let k = 0; k < 60; k++) {
@@ -40,7 +45,8 @@ for (let gi = 0; gi < N; gi++) {
             const pool = ROSTER.filter((id) => (id !== 'hive' || g.wave < 30) && (id !== 'beacon' || g.towers.length > 6));
             const id = pool[Math.floor(r() * pool.length)];
             // siege towers have one upgrade track; the bot still rolls the dice so the roster towers' plans stay as they were
-            if (g.towerCost(id) <= g.cash) { const t = g.placeTower(id, ...spot(g, r)); if (t) { const pl = [Math.floor(r() * 3), Math.floor(r() * 3)]; plan.set(t, t.def.levels ? [0, 0] : pl); } }
+            // once flyers are in the waves, every fourth tower goes under an air lane, as a player would answer them
+            if (g.towerCost(id) <= g.cash) { const t = g.placeTower(id, ...spot(g, r, g.wave >= AIR_FROM && ++built % 4 === 0 && !GROUND_ONLY.includes(TOWER_MAP[id].kind))); if (t) { const pl = [Math.floor(r() * 3), Math.floor(r() * 3)]; plan.set(t, t.def.levels ? [0, 0] : pl); } }
           } else {
             // cheapest available planned upgrade
             let best = null;
@@ -71,6 +77,22 @@ for (let gi = 0; gi < N; gi++) {
 }
 console.table(results);
 if (!process.exitCode) siegeDrill();
+
+/** Data rules the engine relies on but cannot enforce: fail fast when someone edits data/*.js into an inconsistent state. */
+function dataCheck() {
+  const bad = [];
+  for (const [id, e] of Object.entries(ENEMIES)) {
+    for (const c of e.children) { if (!ENEMIES[c]) bad.push(`${id}: unknown child ${c}`); else if (e.fly && !ENEMIES[c].fly) bad.push(`${id} flies but its child ${c} does not (children inherit the air lane)`); }
+    if (!e.secret && !e.rare && !e.boss && UNLOCK_WAVE[id] == null) bad.push(`${id}: no UNLOCK_WAVE`);
+    if (e.squad && !e.tip) bad.push(`${id}: specialist without a tip`);
+  }
+  for (const t of TOWERS) {
+    if (!t.emoji || !t.color || !t.desc) bad.push(`${t.id}: missing emoji/color/desc`);
+    if (t.levels ? t.paths.length !== 1 || t.paths[0].ups.length !== 4 : t.paths.length !== 3 || t.paths.some((p) => p.ups.length !== 5)) bad.push(`${t.id}: wrong upgrade layout`);
+    for (const k of Object.keys(t)) if (/[a-z]X$/.test(k)) bad.push(`${t.id}: stat "${k}" ends in X (reserved for multiply mods)`);
+  }
+  if (bad.length) { console.error('DATA CHECK FAILED\n' + bad.join('\n')); process.exit(1); }
+}
 
 /**
  * Every siege tower at every Mark, alone against the same tough wave. Fails the run on an exception, a tower that
@@ -120,9 +142,11 @@ function siegeDrill() {
   if (fails.length) { console.error('SIEGE DRILL FAILED\n' + fails.join('\n')); process.exitCode = 1; }
 }
 
-function spot(g, r) {
+/** A free building spot beside a road — or, with `air`, under one of the flyers' lanes (they ignore the road). */
+function spot(g, r, air = false) {
+  const lanes = air ? g.airLanes() : g.paths;
   for (let i = 0; i < 500; i++) {
-    const p = g.paths[Math.floor(r() * g.paths.length)];
+    const p = lanes[Math.floor(r() * lanes.length)];
     const s = p.samples[Math.floor(r() * p.samples.length)];
     const a = r() * Math.PI * 2, d = 45 + r() * 50;
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;

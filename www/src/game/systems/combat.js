@@ -3,7 +3,7 @@
  * plus the "combat impact" event stream (game.fx) the 3D renderer turns into damage numbers, sparks and bursts.
  * Mixed into Game.prototype by game.js, so `this` is always the Game instance.
  */
-import { VET_STARS, FX_CAP, HIT_SAMPLE, DOT_SAMPLE, HEAVY_HIT, PULL_RESIST, SHAKE } from '../../config.js';
+import { VET_STARS, FX_CAP, HIT_SAMPLE, DOT_SAMPLE, DOT_REPORT, HEAVY_HIT, PULL_RESIST, SHAKE } from '../../config.js';
 import { ENEMIES, REGEN_RANK } from '../../data/enemies.js';
 
 /** damage() flags */
@@ -85,7 +85,17 @@ export class CombatSystem {
    * Everything else is sampled by a plain counter — not the RNG, so drawing less never changes the simulation.
    */
   reportHit(e, d, dtype, flags, kill) {
-    const heavy = !!e.big && d >= e.maxHp * HEAVY_HIT, dot = dtype === undefined;
+    const dot = dtype === undefined;
+    if (dot) {
+      // A burn or poison tick is a fraction of a point four times a second: far too small to read (the number display
+      // hides anything under 1). Bank the ticks on the slime and report the running total about once a second instead.
+      if (e.dotAt === undefined) e.dotAt = this.time;
+      e.dotSum = (e.dotSum || 0) + d;
+      if (!kill && this.time - e.dotAt < DOT_REPORT) return;
+      d = e.dotSum; e.dotSum = 0; e.dotAt = this.time;
+      if (d < 1) return;
+    }
+    const heavy = !!e.big && d >= e.maxHp * HEAVY_HIT;
     if (flags || heavy) { if (!this.fxTry('hit')) return; }
     else {
       this._hitSeq = (this._hitSeq || 0) + 1;
@@ -135,10 +145,14 @@ export class CombatSystem {
     // children (layered slimes)
     let first = true;
     const kids = def.boss && this.wave <= 25 ? ['prism', 'prism', 'prism'] : def.children;
+    // a child normally continues from its parent's spot; if it travels a different lane (a flyer bursting into ground
+    // slimes, should data ever ask for that) it starts at the same share of the way along its own road
+    const lane = this.pathOf(e);
     for (let i = 0; i < kids.length; i++) {
-      const c = this.spawnEnemy(kids[i], e.pi, Math.max(0, e.d - i * 7), { phase: e.phase, regen: e.regen, fortified: e.fortified && ENEMIES[kids[i]].big, swift: e.swift }, REGEN_RANK[e.origin] != null ? e.origin : kids[i]);
+      const same = !!ENEMIES[kids[i]].fly === !!e.fly, at = same ? e.d : (e.d / lane.length) * this.paths[e.pi % this.paths.length].length;
+      const c = this.spawnEnemy(kids[i], e.pi, Math.max(0, at - i * 7), { phase: e.phase, regen: e.regen, fortified: e.fortified && ENEMIES[kids[i]].big, swift: e.swift }, REGEN_RANK[e.origin] != null ? e.origin : kids[i]);
       if (!c) break;
-      c.slowF = e.slowF; c.slowT = e.slowT; c.dot = e.dot; c.dotT = e.dotT; c.dotType = e.dotType; c.dotSrc = e.dotSrc; c.brittle = e.brittle;
+      c.slowF = e.slowF; c.slowT = e.slowT; c.dotSum = e.dotSum; c.dotAt = e.dotAt; c.dot = e.dot; c.dotT = e.dotT; c.dotType = e.dotType; c.dotSrc = e.dotSrc; c.brittle = e.brittle;
       if (first && overflow > 0) { first = false; this.damage(c, overflow, t, dtype ?? e.dotType ?? 'sharp'); }
     }
   }

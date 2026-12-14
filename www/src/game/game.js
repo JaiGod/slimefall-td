@@ -72,14 +72,14 @@ export class Game {
     this.boss = null; this.buffT = 0; this.lightningT = 3; this.leakedThisGame = 0;
     this.session = this.freshSession();
     this.weather = 'clear'; this.rollWeather();
-    this.zones = [];                  // persistent area effects: black holes, fire pools (see docs/OVERHAUL_CONTRACT.md)
-    this.fx = [];                     // one-shot visual events for the renderer (see docs/OVERHAUL_CONTRACT.md)
+    this.zones = [];                  // persistent area effects: black holes, fire pools (see docs/ARCHITECTURE.md)
+    this.fx = [];                     // one-shot visual events for the renderer (see docs/ARCHITECTURE.md)
     this.blockers = [];               // scenery that blocks tower placement
     this.decor = layoutDecor(this);   // deterministic scenery layout (also fills blockers)
     if (this.sandbox) { this.cash = 1e9; this.lives = 1e9; }
   }
 
-  freshSession() { return { pops: 0, cashEarned: 0, behemoths: 0, bosses: 0, abyssKills: 0, abilitiesUsed: 0, towersPlaced: 0, upgrades: 0, tier5: 0, fusions: 0, goldens: 0, shinies: 0, ducks: 0, waves: 0, gems: 0, res: { gel: 0, crystal: 0, ember: 0, star: 0, candy: 0 }, mastery: {} }; }
+  freshSession() { return { pops: 0, cashEarned: 0, behemoths: 0, bosses: 0, abyssKills: 0, abilitiesUsed: 0, towersPlaced: 0, upgrades: 0, tier5: 0, fusions: 0, goldens: 0, shinies: 0, ducks: 0, waves: 0, gems: 0, xp: 0, perfectWaves: 0, bestStreak: 0, siegeBuilt: 0, built: {}, res: { gel: 0, crystal: 0, ember: 0, star: 0, candy: 0 }, mastery: {} }; }
   emit(type, data) { this.hooks.onEvent?.(type, data); }
 
   // ═════════════════════════ MAIN LOOP ═════════════════════════

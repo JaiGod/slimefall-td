@@ -33,7 +33,7 @@ class BossRig {
   }
   /** Shared motion: slow heavy breathing, facing, hit flash. Returns the breathing phase. */
   base(e, t) {
-    const g = this.group, w = Math.sin(t * 3.2 + e.wob), hit = Math.max(0, e.hitT / 0.12);
+    const g = this.group, w = Math.sin(t * 3.2 + e.wob), hit = Math.max(0, e.hitT / 0.12) * 0.4;
     g.position.set(e.x, 0, e.y); g.rotation.y = -e.a; g.scale.setScalar(e.r);
     const sy = 1 + w * 0.045 - hit * 0.05, sx = 1 / Math.sqrt(sy);
     this.sway.scale.set(sx, sy, sx);

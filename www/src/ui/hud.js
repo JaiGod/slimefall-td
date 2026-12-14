@@ -236,8 +236,8 @@ export class Hud {
     const g = this.game; audio.unlock();
     if (g.over) return;
     if (!g.waveActive) { g.startWave(); return; }
-    // already active: start the next wave early ("send next")
-    if (!g.queue.length && g.wave < g.endWave) { g.waveActive = false; g.startWave(); }
+    // already active: start the next wave early ("send next"); the wave being left is paid out first
+    g.sendNext();
   }
   cycleSpeed() { const max = this.game.sandbox ? 5 : 3; this.game.speed = this.game.speed >= max ? 1 : this.game.speed + 1; }
   toggleAuto() { this.game.autoStart = !this.game.autoStart; this.profile.settings.autoStart = this.game.autoStart; this.app.save(); this.el.auto.classList.toggle('on', this.game.autoStart); if (this.game.autoStart && !this.game.waveActive) this.play(); }

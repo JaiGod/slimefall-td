@@ -44,7 +44,11 @@ export class TowerManager {
     const cost = this.heroCost(id); if (!this.spend(cost)) return null;
     const def = { id: 'hero:' + id, name: h.name, emoji: h.emoji, color: h.color, kind: h.base.kind, paths: [], desc: h.lore };
     const t = this.makeTower(def, x, y); t.hero = h; t.level = 1; t.xp = 0; t.spent = cost;
-    this.towers.push(t); this.refreshAll(); return t;
+    this.computeBase(t); // makeTower() computed stats before it knew this was a hero: without this the hero stands idle (0 damage) until its first level-up
+    this.towers.push(t); this.session.towersPlaced++;
+    this.particles.burst(x, y, 14, { color: def.color, speed: 120, life: 0.5 });
+    this.fxPush({ type: 'levelup', x, y, level: 1, color: def.color }, true);
+    this.refreshAll(); return t;
   }
 
   makeTower(def, x, y) {

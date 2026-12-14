@@ -1,0 +1,169 @@
+/* Slimefall TD — title screen. A live battle (ui/titlescene.js) plays behind the menu; a scrim and dark glass keep
+   every label readable whatever is exploding underneath. Sizes are in em off one root size that follows the viewport
+   height, so 390 px phones and 1080p monitors get the same composition. Tokens come from style.css. */
+
+.title.tt { position: relative; isolation: isolate; overflow: hidden; padding: 0; gap: 0; background: var(--ink);
+  display: grid; grid-template: "top" auto "main" minmax(0, 1fr) "dock" auto "foot" auto / minmax(0, 1fr); align-items: stretch;
+  font-size: clamp(13px, 2.08vh, 21px); --glass: rgba(11, 19, 15, .78); --hair: rgba(201, 163, 92, .3); }
+
+/* ─── backdrop ─── */
+.tt-scene { position: absolute; inset: 0; z-index: -2; overflow: hidden;
+  background: radial-gradient(120% 90% at 68% 42%, #2f6b3c 0%, #1c4a2c 38%, #0f2419 72%, var(--ink) 100%); }
+.tt-poster { position: absolute; inset: 0; background: url("../assets/title/backdrop.jpg") 62% 50% / cover no-repeat; }
+.tt-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s ease-out; }
+.tt-canvas.on { opacity: 1; }
+.tt-scrim { position: absolute; inset: 0; z-index: -1; pointer-events: none; background:
+  linear-gradient(90deg, rgba(6, 12, 9, .95) 0%, rgba(6, 12, 9, .88) 20%, rgba(6, 12, 9, .56) 38%, rgba(6, 12, 9, .14) 54%, rgba(6, 12, 9, 0) 66%),
+  linear-gradient(180deg, rgba(6, 12, 9, .72) 0, rgba(6, 12, 9, 0) 7.5em),
+  linear-gradient(0deg, rgba(6, 12, 9, .9) 0, rgba(6, 12, 9, .35) 5.5em, rgba(6, 12, 9, 0) 11em); }
+
+/* ─── top bar: player chips · daily reward · settings ─── */
+.tt-top { grid-area: top; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px 0; font-size: clamp(13px, .92em, 17px); }
+.tt-top .chips { flex-wrap: nowrap; } .tt-top .chip { font-size: .93em; white-space: nowrap; } .tt-top .btn { white-space: nowrap; } .tt-top .btn.daily.ready { padding-right: 1.4em; }
+.tt-top .row { margin: 0; flex-wrap: nowrap; gap: 8px; }
+.tt-top .chip, .tt-top .btn { background: var(--glass); }
+.tt-top .btn.daily.ready { background: linear-gradient(180deg, rgba(74, 58, 24, .92), rgba(40, 32, 14, .92)); }
+
+/* ─── left column: wordmark, then the ways to play ─── */
+.tt-main { grid-area: main; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; justify-content: safe center; gap: .9em;
+  width: min(37em, 55vw); padding: .4em 2.4em 1.6em clamp(18px, 4.4vw, 5em);   /* right/bottom room so the panels' shadows are not clipped by the scroll box */ scrollbar-width: none; }
+.tt-brand { display: flex; flex-direction: column; align-items: flex-start; gap: .6em; }
+.tt-logo { position: relative; width: 92%; cursor: pointer; container-type: inline-size; -webkit-tap-highlight-color: transparent; }
+.tt-wordmark { margin: -4% -3% -3%; }                       /* the viewBox carries room for the rim and shadow */
+.tt-wordmark svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tt-wordmark text { font-family: var(--display); font-weight: 700; font-size: 138px; }
+.tt-drop { fill: #3fb556; stroke: #08200f; stroke-width: 2.4; opacity: 0; }
+
+/* brass maker's plate riveted under the word, in the gap the short middle drips leave */
+.tt-plate { position: absolute; left: 56%; top: 77%; transform: translateX(-50%) rotate(-1.2deg); white-space: nowrap;
+  padding: .42em 1.7em .36em; border-radius: 3px; color: var(--brass-ink); font: 700 12px/1 var(--display); font-size: clamp(9px, 3.05cqw, 20px); letter-spacing: .34em; text-indent: .34em; text-transform: uppercase;
+  background: linear-gradient(180deg, var(--brass-hi) 0%, var(--brass) 46%, #a98440 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 0 0 1px #3d2e12, 0 4px 12px rgba(0, 0, 0, .55); }
+.tt-plate span { text-shadow: 0 1px 0 rgba(255, 244, 210, .55); }
+.tt-plate::before, .tt-plate::after { content: ""; position: absolute; top: 50%; width: .52em; height: .52em; margin-top: -.26em; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3cf, #8a6a2c 60%, #3d2e12); box-shadow: 0 1px 0 rgba(255, 255, 255, .35); }
+.tt-plate::before { left: .5em; } .tt-plate::after { right: .5em; }
+
+.tt-season { align-self: stretch; margin-top: .9em; padding: .45em 1em; border-radius: var(--r-m); font-size: .86em; line-height: 1.3; text-align: left; background: var(--glass); }
+
+.tt-play { display: flex; flex-direction: column; gap: .75em; }
+/* the one thing to press */
+.tt-cta { position: relative; overflow: hidden; display: flex; align-items: center; gap: 1em; width: 100%; min-height: 4.5em; padding: .6em 1.4em .6em .75em; text-align: left;
+  border-radius: 1em; border: 1px solid var(--brass-hi); color: var(--brass-ink);
+  background: linear-gradient(180deg, #f6e2ac 0%, var(--brass-hi) 18%, var(--brass) 62%, #a5803b 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 0 rgba(60, 42, 10, .28), 0 .28em 0 var(--brass-lo), 0 .9em 2em rgba(0, 0, 0, .55);
+  transition: transform .09s, filter .15s, box-shadow .09s; }
+.tt-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.tt-cta:active { transform: translateY(.2em); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 .08em 0 var(--brass-lo), 0 .4em 1em rgba(0, 0, 0, .5); }
+.tt-cta:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.tt-go { flex: none; width: 3em; height: 3em; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 35%, #3a2c10, #1a1205 75%); box-shadow: inset 0 0 0 2px rgba(236, 210, 148, .55), 0 1px 0 rgba(255, 255, 255, .5); }
+.tt-go::before { content: ""; width: 1.05em; height: 1.2em; margin-left: .22em; background: var(--brass-hi); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tt-cta-txt { display: flex; flex-direction: column; min-width: 0; }
+.tt-cta b { font: 700 1.8em/1.05 var(--display); letter-spacing: .01em; }
+.tt-cta small { font-size: .88em; font-weight: 600; color: rgba(36, 26, 8, .78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-cta::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 28%; transform: skewX(-20deg); pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .5), rgba(255, 255, 255, 0)); animation: ttSheen 5.5s 1.6s ease-in-out infinite; }
+
+/* the other ways to play: a quiet two-column list on dark glass */
+.tt-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .3em; padding: .3em; border-radius: 1em; background: var(--glass); border: 1px solid var(--hair); box-shadow: var(--edge), 0 .8em 2em rgba(0, 0, 0, .4); }
+.tt-mode { display: flex; align-items: center; gap: .6em; min-width: 0; min-height: 3.15em; padding: .3em .6em; border-radius: .7em; text-align: left; transition: background .12s; }
+.tt-mode:hover, .tt-mode:focus-visible { background: rgba(236, 210, 148, .13); }
+.tt-mode .tt-em { flex: none; width: 1.3em; font-size: 1.3em; text-align: center; line-height: 1; }
+.tt-mode-txt { display: flex; flex-direction: column; min-width: 0; }
+.tt-mode b { font: 700 1.06em/1.2 var(--display); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-mode:hover b { color: var(--brass-hi); }
+.tt-mode small { font-size: .77em; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ─── dock: the collection ─── */
+.tt-dock { grid-area: dock; justify-self: center; display: flex; gap: .15em; width: min(100% - 24px, 66em); margin-top: .3em; padding: .3em .5em;
+  border-radius: 1.1em; background: var(--glass); border: 1px solid var(--hair); box-shadow: var(--edge), 0 .6em 1.6em rgba(0, 0, 0, .45); }
+.tt-link { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; min-width: 0; min-height: 3.5em; padding: .25em .3em; border-radius: .7em; transition: background .12s, transform .12s; }
+.tt-link .tt-em { font-size: 1.5em; line-height: 1.15; transition: transform .15s; }
+.tt-link small { font-size: .76em; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.tt-link:hover, .tt-link:focus-visible { background: rgba(236, 210, 148, .13); }
+.tt-link:hover .tt-em { transform: translateY(-2px) scale(1.08); }
+.tt-link:hover small { color: var(--brass-hi); }
+.tt-link .badge { top: 0; right: .5em; box-shadow: 0 0 0 2px #0b130f; }
+
+.tt-foot { grid-area: foot; padding: .5em 12px .65em; text-align: center; font-size: 11.5px; color: var(--muted); text-shadow: 0 1px 2px #000; }
+.tt-foot a { color: var(--brass-hi); padding: 4px 2px; }
+
+/* ─── entrance: the word drops in and runs, then the actions follow (≈1 s in all) ─── */
+.tt-enter .tt-wordmark { animation: ttLand .55s cubic-bezier(.2, 1.25, .35, 1) both; }
+.tt-enter .tt-drip { transform-box: fill-box; transform-origin: 50% 0; animation: ttRun .5s calc(.3s + var(--k) * 35ms) cubic-bezier(.3, .9, .3, 1) both; }
+.tt-enter .tt-plate { animation: ttPlate .3s .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.tt-enter .tt-top, .tt-enter .tt-season { animation: fade .5s .2s both; }
+.tt-enter .tt-cta { animation: ttUp .4s .55s cubic-bezier(.2, .9, .3, 1) both; }
+.tt-enter .tt-modes { animation: ttUp .4s .65s cubic-bezier(.2, .9, .3, 1) both; }
+.tt-enter .tt-dock { animation: ttUp .4s .72s cubic-bezier(.2, .9, .3, 1) both; }
+.tt-enter .tt-foot { animation: fade .4s .8s both; }
+.tt .tt-drop { transform-box: fill-box; animation: ttDrop 7s 2.2s cubic-bezier(.5, 0, .9, .5) infinite; }
+@keyframes ttLand { from { opacity: 0; transform: translateY(-1.6em) scale(.96, 1.05); } }
+@keyframes ttRun { from { transform: scaleY(.15); } }
+@keyframes ttPlate { from { opacity: 0; transform: translateX(-50%) rotate(-7deg) scale(1.25); } }
+@keyframes ttUp { from { opacity: 0; transform: translateY(.9em); } }
+@keyframes ttSheen { 0%, 78% { left: -40%; } 100% { left: 130%; } }
+@keyframes ttDrop { 0%, 62% { opacity: 0; transform: translateY(0) scale(.6); } 66% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(520%) scale(.9, 1.25); } }
+@media (prefers-reduced-motion: reduce) {
+  .tt *, .tt *::before, .tt *::after { animation: none !important; transition: none !important; }
+  .tt-canvas { opacity: 1; }
+}
+
+/* ─── touch: every target at least 44 px ─── */
+@media (pointer: coarse) { .tt-mode, .tt-link { min-height: var(--tap); } .tt-foot a { display: inline-block; min-height: 28px; } }
+
+/* ─── phone landscape and other short screens: same composition, tighter ─── */
+@media (max-height: 520px) {
+  .title.tt { font-size: clamp(11.5px, 3.3vh, 14px); }
+  .tt-top { padding: 6px 12px 0; font-size: 13px; } .tt-top .btn { min-height: 40px; }
+  .tt-main { gap: .5em; width: min(37.5em, 60vw); padding: .2em 1.6em .5em clamp(12px, 3vw, 40px); }
+  .tt-brand { position: static; gap: 0; }
+  .tt-logo { width: min(70%, 60vh); }
+  /* no room in the column: the season notice moves up between the chips and the buttons */
+  .tt-season { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 420px); margin: 0; padding: .3em .9em; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tt-play { gap: .5em; }
+  .tt-cta { min-height: 44px; padding-block: .25em; border-radius: .8em; }
+  .tt-go { width: 2.4em; height: 2.4em; } .tt-cta b { font-size: 1.5em; }
+  .tt-modes { grid-template-columns: repeat(4, 1fr); padding: .2em; border-radius: .8em; }
+  .tt-mode { min-height: 44px; gap: .45em; padding: .2em .45em; }
+  .tt-mode small { display: none; } .tt-mode b { white-space: normal; font-size: 1em; line-height: 1.1; } .tt-mode .tt-em { font-size: 1.15em; width: 1.2em; }
+  .tt-dock { margin-top: 0; padding: .1em .3em; border-radius: .9em; }
+  .tt-link { min-height: 44px; } .tt-link .tt-em { font-size: 1.3em; } .tt-link small { font-size: .74em; }
+  .tt-foot { padding: .15em 12px .25em; font-size: 10.5px; } .tt-foot-x { display: none; }
+  .tt-scrim { background:
+    linear-gradient(90deg, rgba(6, 12, 9, .95) 0%, rgba(6, 12, 9, .88) 30%, rgba(6, 12, 9, .5) 50%, rgba(6, 12, 9, 0) 72%),
+    linear-gradient(180deg, rgba(6, 12, 9, .7) 0, rgba(6, 12, 9, 0) 5em),
+    linear-gradient(0deg, rgba(6, 12, 9, .9) 0, rgba(6, 12, 9, 0) 8em); }
+}
+/* small landscape phones: no room for the season notice or the mode glyphs, and the dock becomes a swipeable rail */
+@media (max-height: 520px) and (max-width: 760px) {
+  .tt-season { display: none; }
+  .tt-main { width: min(37.5em, 64vw); } .tt-mode .tt-em { display: none; } .tt-mode { justify-content: center; text-align: center; }
+  .tt-dock { justify-self: stretch; width: auto; margin-inline: 10px; overflow-x: auto; scrollbar-width: none; padding-right: 2em;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .tt-dock::-webkit-scrollbar { display: none; } .tt-link { flex: none; width: 5.6em; }
+}
+
+/* ─── portrait: battle above, menu below ─── */
+@media (max-aspect-ratio: 4 / 5) {
+  .title.tt { font-size: clamp(13px, 3.75vw, 19px); }
+  .tt-main { width: 100%; max-width: 34em; margin: 0 auto; padding: 0 14px .8em; justify-content: flex-end; }
+  .tt-brand { align-items: center; margin-bottom: auto; padding-top: .6em; }
+  .tt-logo { width: min(100%, 23em); }
+  .tt-season { text-align: center; }
+  .tt-top { font-size: 13px; padding-inline: 12px; gap: 6px; } .tt-top .chips { gap: 5px; } .tt-top .row { gap: 6px; }
+  /* eleven links do not fit a phone's width: the dock becomes a swipeable rail, the cut-off item at the edge says "more" */
+  .tt-dock { justify-self: stretch; width: auto; margin-inline: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain;
+    -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent); padding-right: 2.2em; }
+  .tt-dock::-webkit-scrollbar { display: none; }
+  .tt-link { flex: none; width: 5.3em; min-width: 0; min-height: 3.5em; scroll-snap-align: start; } .tt-link small { font-size: .72em; }
+  .tt-scrim { background:
+    linear-gradient(180deg, rgba(6, 12, 9, .8) 0, rgba(6, 12, 9, .5) 20%, rgba(6, 12, 9, 0) 36%),
+    linear-gradient(0deg, rgba(6, 12, 9, .96) 0, rgba(6, 12, 9, .9) 30%, rgba(6, 12, 9, .45) 42%, rgba(6, 12, 9, 0) 54%); }
+}
+@media (max-aspect-ratio: 4 / 5) and (max-width: 480px) { .tt-mode small { display: none; } .tt-mode { min-height: var(--tap); } .tt-mode b { font-size: 1.1em; } }
+@media (max-width: 400px) {
+  .tt-top { font-size: 12px; padding-inline: 8px; gap: 4px; } .tt-top .chips { gap: 4px; } .tt-top .chip { padding: 3px 7px; } .tt-top .row { gap: 4px; }
+  .tt-top .btn { padding-inline: 9px; min-width: var(--tap); } .tt-top .btn.daily.ready { padding-right: 1.2em; }
+}

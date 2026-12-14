@@ -737,11 +737,22 @@ def build_ember():
         sphere(0.05, 'glow_ember', parent=dr, loc=(0.24, sd * 0.17, 0.2), segs=5, rings=3)
         for x in (0.42, 0.56): spike(0.03, 0.09, 'bone', (0, 0, -1), segs=4, parent=dr, loc=(x, sd * 0.09, 0.05))
     sphere(0.11, 'glow_fire', parent=dr, loc=(0.4, 0, 0.0), segs=6, rings=4, glow=1.0, pulse=0.15, name='fireball')
-    ph = G('phoenix', T, 5)                                      # L5: phoenix wings + tail fan
-    for sd in (-1, 1):
-        for k, (ex, ez, L) in enumerate(((-0.1, 1.5, 1.0), (-0.3, 1.2, 1.0), (-0.5, 0.86, 0.92))):
-            ribbon([(-0.2, sd * 0.5, 0.4), (-0.3 + ex * 0.3, sd * (0.5 + L * 0.5), 0.4 + ez * 0.6), (ex - 0.3, sd * (0.5 + L * 0.82), 0.4 + ez)], [0.3, 0.34, 0.0],
-                   'gold' if k != 1 else 'crystal_amber', thick=0.05, side=(1, 0, 0.2), parent=ph)
+    ph = G('phoenix', T, 5)                                      # L5: the phoenix itself rises behind the fire — two whole wings, neck and head
+    wing = [(0, 0), (0.3, -0.12), (0.42, 0.1), (0.62, 0.0), (0.72, 0.28), (0.92, 0.22), (0.98, 0.55), (1.16, 0.56), (1.14, 0.9), (1.3, 1.45), (0.8, 1.05), (0.35, 0.72), (0.02, 0.4)]
+    for sd in (-1, 1):                                           # one plate per wing with scalloped primaries, so it reads as a wing and not as loose feathers
+        # the wing plane holds "sideways" and "towards the tip" (almost straight up: from the high camera a wing that reaches towards the viewer looks like it droops)
+        e1 = Vector((-0.25, sd, 0)).normalized(); tip = Vector((-0.25, sd * 0.3, 1.0)).normalized(); e2 = (tip - e1 * tip.dot(e1)).normalized()
+        phi = math.atan2(tip.dot(e2), tip.dot(e1)) - math.atan2(1.45, 1.3)                       # the outline's own tip sits 48 degrees off its x axis
+        S = e1 * math.cos(phi) + e2 * math.sin(phi); U = e2 * math.cos(phi) - e1 * math.sin(phi); N = S.cross(U)
+        rot = Matrix((S, U, N)).transposed().to_euler(); root = Vector((-0.28, sd * 0.4, 0.5))
+        plate([(x * 1.2, y * 1.2) for x, y in wing], 0.06, 'gold', parent=ph, loc=root, rot=rot, name='wing')
+        plate([(x * 0.74 + 0.06, y * 0.74 + 0.14) for x, y in wing], 0.05, 'glow_ember', parent=ph, loc=root + N * sd * 0.05, rot=rot, name='coverts')   # burning inner feathers
+    tube([(-0.48, 0, 0.2), (-0.64, 0, 0.9), (-0.48, 0, 1.6), (-0.2, 0, 2.02)], 0.14, 'gold', parent=ph, sides=6, r_end=0.09, name='neck')
+    ellipsoid(0.24, 0.17, 0.18, 'gold', segs=8, rings=5, parent=ph, loc=(-0.06, 0, 2.1))
+    spike(0.09, 0.34, 'bronze', (1, 0, -0.35), segs=4, parent=ph, loc=(0.12, 0, 2.08))                                  # beak
+    for i, (dx, dz, h) in enumerate(((-0.5, 1, 0.5), (-0.9, 0.7, 0.42), (-1, 0.25, 0.34))):
+        spike(0.08, h, 'glow_fire', (dx, 0, dz), segs=4, parent=ph, loc=(-0.14 - 0.06 * i, 0, 2.2 - 0.05 * i))          # crest of flame
+    for sd in (-1, 1): sphere(0.05, 'glow_holy', parent=ph, loc=(0.02, sd * 0.14, 2.16), segs=5, rings=3)
     sphere(0.2, 'glow_holy', parent=T, loc=(-0.06, 0, 1.3), segs=8, rings=6, lv_min=5, glow=1.0, bob=0.08, pulse=0.1, name='heart')
     grp('muzzle', T, loc=(0.9, 0, 0.5))
     return finish(m, OUT_T)
@@ -884,8 +895,9 @@ def build_tide():
 
     def conch(parent, loc, k, pitch=-16):
         g = grp('conch', parent, loc=loc, rot=(0, rad(pitch), 0))
-        lobed([(0.02, -0.62), (0.1, -0.48), (0.22, -0.3), (0.34, -0.06), (0.36, 0.14), (0.3, 0.34), (0.4, 0.5), (0.47, 0.56), (0.3, 0.5), (0.2, 0.2)], 'bone', lobes=7, depth=0.14, twist=1.8,
+        lobed([(0.02, -0.62), (0.1, -0.48), (0.22, -0.3), (0.34, -0.06), (0.36, 0.14), (0.3, 0.34), (0.4, 0.5), (0.47, 0.56), (0.3, 0.5), (0.2, 0.2)], 'sandstone', lobes=7, depth=0.14, twist=1.8,
               parent=g, rot=(0, PI / 2, 0)).scale = (k, k, k)
+        torus(0.45 * k, 0.045 * k, 'gold', parent=g, loc=(0.54 * k, 0, 0), rot=(0, PI / 2, 0), segs=12, tube=5)      # banded mouth: it is an instrument
         along_x([(0.3 * k, 0.49 * k), (0.2 * k, 0.24 * k), (0, 0.2 * k)], 'petal_pink', segs=10, parent=g)
         for i, z in enumerate((-0.28, -0.08, 0.12)): 
             spike(0.05 * k, 0.16 * k, 'bone', (0, 0.3, 1), segs=4, parent=g, loc=(z * k, 0, (0.28 + 0.05 * i) * k))

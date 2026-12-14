@@ -13,7 +13,10 @@ import { Renderer3D } from './render3d/index.js';
 
 let webgl2 = null;
 export function hasWebGL2() {
-  if (webgl2 == null) { try { webgl2 = !!document.createElement('canvas').getContext('webgl2'); } catch { webgl2 = false; } }
+  if (webgl2 == null) {
+    // release the probe's context straight away: browsers cap live WebGL contexts, and the game and the title scene each need one
+    try { const gl = document.createElement('canvas').getContext('webgl2'); webgl2 = !!gl; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { webgl2 = false; }
+  }
   return webgl2;
 }
 

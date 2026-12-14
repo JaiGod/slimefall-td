@@ -1,4 +1,41 @@
 # 📝 Changelog
 
+## v2.0.0 (2026-12-14) 🏰 The 3D overhaul
+The whole game moves into a real 3D world. Saves from 1.0 carry over (profile schema 3 → 4).
+
+### New
+- **3D renderer** (three.js, vendored): terrain, scenery, lighting and weather for all 16 map themes; slimes by the thousand as instanced jelly drops with per-type accessories; a bespoke rig for each boss. Settings → Graphics switches between **3D**, **3D low detail** and **Classic 2D** (the original view) at any time, even mid-game.
+- **Blender-built models for every tower, hero and fusion** (47 models) that visibly transform through **five visual levels**, plus 72 scenery props. Every model is a Python script; `bash tools/build-models.sh` rebuilds them all (docs/ASSETS.md).
+- **Five siege towers** in a new 💥 Siege category, each with a single Mk I → Mk V track and a Mk V ability: ☄️ Arcane Obliterator (Meteor Storm), ⛈️ Tesla Nexus (Tempest), 🌋 Inferno Forge (Meltdown), 🏯 Railgun Bastion (Orbital Strike), 🌌 Void Annihilator (Singularity). 35 towers and 470 upgrades in all.
+- **Seven specialist slimes**, each asking for a different answer: Dartling (wave 12), Wisp (17, flying), Aegis (23, shielded), Mossback (29, regenerating), Flicker (33, blinks), Gravecaller (37, summoner), Gasbag (47, flying behemoth). Each is announced with a tip on the wave it first appears, and the Almanac lists every slime's traits.
+- **Combat you can read**: damage numbers, crits, hit flashes, shockwaves, element-specific explosions, muzzle flashes, death bursts, boss finishers, camera shake for the big moments.
+- **Rewards and progression**: wave-clear bonus with a +25% perfect-wave bonus and a streak bonus (up to +50%), gem and XP drips on boss, elite and every tenth wave; a 7-day **daily login calendar**; **tower mastery** now makes that tower cheaper to build and upgrade (1% per rank); a **Statistics** page (lifetime totals, best waves, favourite towers, damage by tower for the last game); an end-of-game summary; 10 new achievements (45 in all).
+- **In-game read-outs**: live damage per second, total damage, pops and share of kills on every tower; upgrade cards with before → after numbers; a damage meter; a wave card with a scouting report for the next wave.
+- **A real soundtrack**: seven recorded, public-domain (CC0) tracks that crossfade between menu, battle and boss, with victory and defeat stingers. Composers are credited in Settings → Music credits and in CREDITS.md. Thirteen new synthesized sound effects.
+- **A living title screen**: a real battle plays behind the menu.
+
+### Changed
+- Tower and hero level-ups, new towers and fusions get a visible flourish; expensive towers ask for a second tap before selling.
+- `e.big` is now set for every behemoth and boss, so slow, stun and knockback resistance and "+% versus behemoths" work as designed.
+- Tower damage statistics count health actually removed (overkill is not credited), so DPS compares fairly between a 150-damage slug and a 1-damage thorn.
+- Burn and poison show one damage number per second per slime instead of invisible sub-1 ticks.
+- Story cutscenes play in the Campaign (and Co-op) only; a Daily, Expedition or Challenge that visits a map first no longer uses up its chapter.
+- The offline app now fetches all 3D models in the background after install and keeps each music track once it has played, so both work without a connection.
+- The repository moved to <https://github.com/JaiGod/slimefall-td>; the game is played at <https://jaigod.github.io/slimefall-td/play/>. The Android application id is now `io.github.jaigod.slimefall`.
+
+### Fixed
+- A freshly placed hero had no stats and dealt no damage until its first level-up.
+- Sending the next wave early forfeited the current wave's clear bonus, farm income, life regeneration and hero XP; the wave is now paid out first.
+- Desktop build: the music did not play at all (the `app://` handler ignored byte ranges, and `<audio>` failed with a format error); it now plays and seeks. A missing file is answered with 404 instead of a rejected request.
+- The sell confirmation was reset when the tower panel refreshed between the two taps.
+- Dialogs were 2 px taller than a 390 px-high phone screen.
+- An offline request for a script, model or track was answered with the app's HTML page.
+- `npm run dev` served models and music without a media type and without byte ranges.
+
+### For developers
+- The simulation is split into ten system mixins (`www/src/game/systems/`); renderers share one interface (`game/renderer.js`) and read one-shot visual events from `game.fx` (docs/ARCHITECTURE.md).
+- `npm test` now ends with a siege drill, a data check and a release check (`scripts/check-release.mjs`: offline list, versions, models, music, entry files). CI also builds the site bundle.
+- Dev harness and headless screenshot tool: `tools/harness.html`, `tools/preview.html`, `tools/shot.mjs`.
+
 ## v1.0.0 (2026-10-22) 🎉
-First release: 28 towers, 420 upgrades, 6 heroes, 22 maps, 3 bosses, Expeditions, Daily Challenge, Challenge Editor, Sandbox, local co-op, research, relics, crafting, quests, achievements, prestige, seasonal events, weather, procedural music, and PWA + Android + desktop builds.
+First release: 30 towers, 450 upgrades, 6 heroes, 22 maps, 3 bosses, Expeditions, Daily Challenge, Challenge Editor, Sandbox, local co-op, research, relics, crafting, quests, achievements, prestige, seasonal events, weather, procedural music, and PWA + Android + desktop builds.

@@ -1,7 +1,7 @@
 /**
  * meta.js — long-term progression content: research tree, relics, crafting,
  * powers, fusions, weather, modifiers, achievements, quests, seasonal events,
- * cosmetics and story cutscenes.
+ * cosmetics, story cutscenes, wave rewards, tower mastery and the daily login calendar.
  */
 
 // ───────────── Research tree (permanent upgrades bought with 🔬 research points) ─────────────
@@ -175,6 +175,59 @@ export const ACHIEVEMENTS = [
   A('desk', 'Behind the Scenes', '🖥️', "Beat the Developer's Desk", 'deskWins', 1, 100),
   A('allmaps', 'Cartographer', '🗺️', 'Win on every campaign map', 'mapsWon', 20, 300),
   A('coop', 'Better With Friends', '🤝', 'Win a local co-op game', 'coopWins', 1, 60),
+  // wave rewards, siege towers, mastery, daily login
+  A('siege1', 'Heavy Ordnance', '💥', 'Build a Siege tower', 'siegeBuilt', 1, 30),
+  A('siege25', 'Siege Engineer', '🏰', 'Build 25 Siege towers', 'siegeBuilt', 25, 100),
+  A('perfect10', 'Clean Sweep', '🧹', 'Clear 10 waves without a leak', 'perfectWaves', 10, 20),
+  A('perfect250', 'Nothing Gets Through', '🚧', 'Clear 250 waves without a leak', 'perfectWaves', 250, 120),
+  A('streak10', 'Untouchable', '🔥', 'Clear 10 waves in a row without a leak', 'bestStreak', 10, 50),
+  A('streak30', 'Iron Garden', '🏯', 'Clear 30 waves in a row without a leak', 'bestStreak', 30, 150),
+  A('mastery3', 'Practised Hands', '🎓', 'Reach Adept mastery with any tower', 'masteryBest', 3, 50),
+  A('mastery6', 'Grandmaster', '👑', 'Reach Grandmaster mastery with any tower', 'masteryBest', 6, 250),
+  A('login7', 'Seven Sunrises', '🌅', 'Claim the daily reward 7 days running', 'loginStreak', 7, 60),
+  A('login30', 'Devoted Gardener', '🌻', 'Claim the daily reward 30 days running', 'loginStreak', 30, 250),
+];
+
+// ───────────── Wave-end rewards (systems/waves.js) ─────────────
+/** Kept deliberately small next to pop cash: a perfect, long-streak wave pays at most 1.75× the clear bonus. */
+export const WAVE_REWARD = {
+  base: (wave) => 100 + wave,    // clear bonus, unchanged from 1.0
+  perfect: 0.25,                 // + this share of the clear bonus when nothing leaked during the wave
+  streakStep: 0.05,              // + this share per consecutive perfect wave after the first…
+  streakCap: 0.5,                // …up to this much
+  gems: { boss: 5, elite: 2, tenth: 1 },   // milestone drips (boss waves, elite waves, every 10th wave)
+  xp: { perfect: 4, boss: 40, elite: 15 },
+};
+
+// ───────────── Tower mastery (lifetime pops per tower → rank → permanent perk) ─────────────
+export const MASTERY_RANKS = [
+  { name: 'Novice', pops: 0, emoji: '▫️' },
+  { name: 'Apprentice', pops: 500, emoji: '🥉' },
+  { name: 'Journeyman', pops: 2500, emoji: '🥉' },
+  { name: 'Adept', pops: 10000, emoji: '🥈' },
+  { name: 'Expert', pops: 40000, emoji: '🥈' },
+  { name: 'Master', pops: 120000, emoji: '🥇' },
+  { name: 'Grandmaster', pops: 350000, emoji: '💠' },
+];
+/** Each rank takes this much off the tower's build price (rank 6 = 6%). */
+export const MASTERY_DISCOUNT = 0.01;
+export function masteryRank(pops = 0) { let r = 0; while (r + 1 < MASTERY_RANKS.length && pops >= MASTERY_RANKS[r + 1].pops) r++; return r; }
+/** { rank, name, emoji, pops, next (pops for next rank or null), f (0..1 progress to next), discount } */
+export function masteryInfo(pops = 0) {
+  const rank = masteryRank(pops), cur = MASTERY_RANKS[rank], nx = MASTERY_RANKS[rank + 1] || null;
+  return { rank, name: cur.name, emoji: cur.emoji, pops, next: nx ? nx.pops : null, f: nx ? (pops - cur.pops) / (nx.pops - cur.pops) : 1, discount: rank * MASTERY_DISCOUNT };
+}
+
+// ───────────── Daily login calendar (7 days, then it starts over) ─────────────
+/** grant: gems, research, powers { id: n }, relic (rarity of a relic chest). */
+export const LOGIN_REWARDS = [
+  { emoji: '💎', label: '25 gems', grant: { gems: 25 } },
+  { emoji: '💸', label: 'Cash Drop', grant: { powers: { cashdrop: 1 } } },
+  { emoji: '💎', label: '40 gems', grant: { gems: 40 } },
+  { emoji: '🧊', label: 'Freeze Bomb + Life Potion', grant: { powers: { freezebomb: 1, lifepotion: 1 } } },
+  { emoji: '💎', label: '60 gems', grant: { gems: 60 } },
+  { emoji: '🔬', label: 'Research point', grant: { research: 1 } },
+  { emoji: '🎁', label: 'Relic chest + 100 gems', grant: { gems: 100, relic: 'rare' } },
 ];
 
 // ───────────── Quests (3 daily + 3 weekly, seeded by date) ─────────────

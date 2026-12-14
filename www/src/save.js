@@ -8,11 +8,11 @@
  *    without touching game code (see docs/BACKEND.md).
  */
 import { encode, decode, dayKey, weekKey, mulberry32, hashStr } from './util.js';
-import { ACHIEVEMENTS, QUEST_POOL, RELICS } from './data/meta.js';
+import { ACHIEVEMENTS, QUEST_POOL, RELICS, LOGIN_REWARDS, masteryRank } from './data/meta.js';
 import { xpForLevel, PRESTIGE_LEVEL } from './config.js';
 
 const KEY = 'slimefall.profile';
-const SCHEMA = 3;
+const SCHEMA = 4;
 
 export function defaultProfile() {
   return {
@@ -29,7 +29,11 @@ export function defaultProfile() {
     seen: {},           // story cutscenes shown
     leaderboard: {},    // local best scores
     daily: { last: null, streak: 0 },
-    settings: { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.6, shake: true, particles: 'high', autoStart: false, showRange: true, retro: false },
+    login: { last: null, day: 0, streak: 0, best: 0, total: 0 },   // daily login calendar: last claim (dayKey), next calendar slot 0..6, consecutive claims
+    towerStats: {},     // towerId -> { built, dmg } lifetime (Statistics page)
+    records: { wave: {} },  // best wave reached per mode
+    lastGame: null,     // summary of the most recent finished game (damage by tower etc.)
+    settings: { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.6, shake: true, particles: 'high', autoStart: false, showRange: true, retro: false, gfx: '3d', dmgNumbers: true },
     checkpoint: null,   // resumable mid-game state
   };
 }
@@ -38,6 +42,9 @@ export function defaultProfile() {
 const MIGRATIONS = {
   1: (p) => ({ ...p, resources: p.resources || { gel: 0, crystal: 0, ember: 0, star: 0 }, schema: 2 }),
   2: (p) => ({ ...p, trails: p.trails || ['none'], trail: p.trail || 'none', candy: p.candy || 0, schema: 3 }),
+  // 4: daily login calendar, per-tower lifetime stats, records and the last-game summary
+  3: (p) => ({ ...p, login: p.login || { last: null, day: 0, streak: 0, best: 0, total: 0 }, towerStats: p.towerStats || {},
+    records: p.records || { wave: p.stats?.endlessBest ? { endless: p.stats.endlessBest } : {} }, lastGame: p.lastGame || null, schema: 4 }),
 };
 
 export function migrate(p) {
@@ -47,6 +54,8 @@ export function migrate(p) {
   for (const k in d) if (p[k] === undefined) p[k] = d[k];
   for (const k in d.settings) if (p.settings[k] === undefined) p.settings[k] = d.settings[k];
   for (const k in d.resources) if (p.resources[k] === undefined) p.resources[k] = 0;
+  for (const k in d.login) if (p.login[k] === undefined) p.login[k] = d.login[k];
+  if (!p.records.wave) p.records.wave = {};
   return p;
 }
 
@@ -96,6 +105,7 @@ export const prestigeBonus = (p) => ({ cash: 0.02 * p.prestige, dmg: 0.01 * p.pr
 /** Check achievements; returns newly unlocked ones. */
 export function checkAchievements(p) {
   p.stats.relicsOwned = new Set(p.relics).size; p.stats.heroesOwned = p.heroes.length;
+  p.stats.masteryBest = Math.max(0, ...Object.values(p.mastery).map((n) => masteryRank(n)));
   const out = [];
   for (const a of ACHIEVEMENTS) {
     if (p.achievements[a.id]) continue;
@@ -133,4 +143,25 @@ export function rollRelic(p, rarity, r = Math.random) {
   const relic = pool[Math.floor(r() * pool.length)];
   if (p.relics.includes(relic.id)) { p.gems += { common: 20, rare: 50, epic: 120, legendary: 300 }[relic.rarity]; return { relic, dupe: true }; }
   p.relics.push(relic.id); return { relic, dupe: false };
+}
+
+// ───────────── Daily login calendar ─────────────
+const dayNum = (key) => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+/** Where the player stands today. The streak survives ONE missed day (gap of 2); a longer absence restarts the calendar. */
+export function loginState(p, now = new Date()) {
+  const L = p.login, today = dayKey(now), gap = L.last ? dayNum(today) - dayNum(L.last) : Infinity;
+  const kept = gap <= 2;
+  return { today, claimable: gap > 0, day: kept ? L.day % LOGIN_REWARDS.length : 0, streak: kept ? L.streak : 0, saved: gap === 2 && L.streak > 0, lost: !kept && L.streak > 0 };
+}
+/** Claim today's reward. Returns { day, reward, streak, relic? } or null if already claimed today. */
+export function claimLogin(p, now = new Date(), r = Math.random) {
+  const st = loginState(p, now); if (!st.claimable) return null;
+  const reward = LOGIN_REWARDS[st.day], g = reward.grant, out = { day: st.day, reward, streak: st.streak + 1 };
+  if (g.gems) p.gems += g.gems;
+  if (g.research) p.research += g.research;
+  for (const id in g.powers || {}) p.powers[id] = (p.powers[id] || 0) + g.powers[id];
+  if (g.relic) out.relic = rollRelic(p, r() < 0.25 ? 'epic' : g.relic, r);
+  p.login = { last: st.today, day: (st.day + 1) % LOGIN_REWARDS.length, streak: out.streak, best: Math.max(p.login.best || 0, out.streak), total: (p.login.total || 0) + 1 };
+  maxStat(p, 'loginStreak', out.streak);
+  return out;
 }

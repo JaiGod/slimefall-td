@@ -1,6 +1,6 @@
 # ☁️ Backend: cloud saves, online leaderboards, multiplayer
 
-v1.0 is **fully offline**: progress lives in `localStorage`, and moving devices uses ⚙️ Settings → Export/Import. Everything online is designed to plug in through one adapter without touching game code.
+Slimefall (v2.0 included) is **fully offline**: progress lives in `localStorage`, and moving devices uses ⚙️ Settings → Export/Import. Everything online is designed to plug in through one adapter without touching game code.
 
 ## 🔌 The adapter
 ```js

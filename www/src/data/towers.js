@@ -1,8 +1,8 @@
 /**
- * towers.js — the full tower roster (28 towers × 3 paths × 5 tiers = 420 upgrades).
+ * towers.js — the full tower roster: 30 towers × 3 paths × 5 tiers = 450 upgrades, plus five SIEGE towers × 4 Marks = 20 (35 towers, 470 upgrades).
  *
  * BASE STATS (all optional depending on `kind`):
- *   kind     proj | beam | aoe | aura | trap | orbit | support | farm | summon | mortar
+ *   kind     proj | beam | aoe | aura | trap | orbit | support | farm | summon | mortar | siegebeam | vortex
  *   cost, range (px), rate (seconds between attacks), dmg, pierce, dtype
  *   proj:    speed, count, spread (deg), homing, splash, returning, radial, pr (size)
  *   beam:    chain, chainR, line (hits everything along the beam)
@@ -15,6 +15,20 @@
  *   mortar:  splash, count (strikes per attack)
  *   status:  slow (0..1), slowT, stun, dot (dps), dotT, knock (px), shred (armor removal)
  *   flags:   detect (sees Phase slimes), ap (armor pierce), boss (+% vs behemoths), crit, critMul
+ *
+ * SIEGE TOWERS (`levels: true`, one `Mark` path of 4 upgrades = Mk I…V) add:
+ *   mortar:    echo (second detonation, share of damage), shock (stagger seconds, wider shockwave ring),
+ *              meteorEvery (every Nth shot), meteorMul (damage multiple), meteorR
+ *   beam:      fork (extra bolts per struck slime), field (static field: share of damage per tick), fieldR (share of range),
+ *              storm (sky strike damage multiple), stormRate (seconds between strikes),
+ *              rail (kinetic line shot), lineW (half-width), impact (shockwave share of damage), impactR,
+ *              pierceRamp (+damage per slime already pierced), pierceRampCap, global (unlimited range)
+ *   siegebeam: rate = tick interval, ramp (extra damage multiple at full heat), rampT (seconds to full heat),
+ *              beams (targets held at once), pool (seconds between molten pools), poolR, poolLife, lance (line pierce share)
+ *   vortex:    rate = seconds between singularities, holes (max open), holeR (crush core), pullR, pull (px/s),
+ *              holeLife, crushRate, implode (collapse blast, damage multiple), execute (HP share)
+ *   aim: default targeting mode for a new tower (e.g. 'strong'); boss may be negative (weak against behemoths).
+ *   Stat names must not end in a capital X — that suffix means "multiply" in upgrade mods.
  *
  * UPGRADE MODS: numeric values ADD (`pierce: 2`), keys ending in X MULTIPLY (`rateX: 0.8`),
  * anything else REPLACES (`dtype: 'fire'`, `homing: true`, `ability: {...}`).
@@ -388,6 +402,75 @@ export const TOWERS = [
       P('Harmony', [['Calm Mind', 220, { buffRange: 0.06 }], ['Peaceful Aura', 450, { slow: 0.25, slowT: 1 }], ['Healing Chant', 1500, { lifeRegen: 1 }],
         ['Monastery', 4400, { lifeRegen: 3, buffRate: 0.08 }], ['Zen Garden', 18000, { lifeRegen: 10, buffRate: 0.12, buffDmg: 2 }]]),
     ] },
+
+  // ───────────────────────────── SIEGE ─────────────────────────────
+  // Mid/late-game centrepieces. One linear upgrade track (Mk I–V), no crosspaths, so each one is
+  // deliberately lopsided: see docs/BALANCING.md "Siege towers" for what each is best and worst against.
+  { id: 'arcane', name: 'Arcane Obliterator', emoji: '☄️', color: '#a77bff', cat: 'siege', cost: 1400, levels: true,
+    desc: 'A rune-carved mortar lobbing unstable arcane shells. Wide blasts throw slimes back down the road — slow to land, and behemoths shrug off a third of it.',
+    kind: 'mortar', range: 250, rate: 2.2, dmg: 4, pierce: 40, splash: 60, dtype: 'magic', count: 1, delay: 0.7, knock: 14, boss: -0.35,
+    paths: [
+      P('Mark', [
+        ['Wide Bore', 1600, { dmg: 3, splash: 16, knock: 6 }, 'Mk II · A wider bore throws a heavier shell: +3 damage, a larger blast and a harder shove.'],
+        ['Echo Charge', 3800, { dmg: 7, echo: 0.6 }, 'Mk III · Every shell detonates twice: a second, wider ring hits for 60% damage.'],
+        ['Concussion Rune', 8500, { dmg: 16, splash: 8, ap: true, shock: 0.6 }, 'Mk IV · A shockwave rolls out past the blast and staggers slimes for 0.6s. Shells now pierce armor.'],
+        ['Cataclysm', 24000, { dmg: 30, rateX: 0.8, meteorEvery: 4, meteorMul: 6, meteorR: 150, ability: { id: 'meteorstorm', name: 'Meteor Storm', cd: 60, n: 8, dur: 3.2, dmg: 450, r: 130 } },
+          'Mk V · Every 4th shot calls a meteor for 6× damage in a huge radius. Ability: Meteor Storm rains 8 meteors on the thickest packs.'],
+      ]),
+    ] },
+
+  { id: 'nexus', name: 'Tesla Nexus', emoji: '⛈️', color: '#fff27a', cat: 'siege', cost: 1700, levels: true,
+    desc: 'A capacitor spire whose lightning jumps from slime to slime and locks them in place. Thin against armor and single giants.',
+    kind: 'beam', range: 165, rate: 1.0, dmg: 2, chain: 4, chainR: 95, dtype: 'energy', boss: -0.3,
+    paths: [
+      P('Mark', [
+        ['Twin Capacitors', 1900, { dmg: 2, chain: 3, stun: 0.2 }, 'Mk II · +2 damage, 3 more jumps, and every strike stuns for 0.2s.'],
+        ['Forked Arcs', 4400, { dmg: 3, chain: 1, fork: 2 }, 'Mk III · Each struck slime forks two side-bolts into its neighbours for half damage.'],
+        ['Static Field', 9500, { dmg: 6, chain: 2, rangeX: 1.1, field: 0.4, fieldR: 0.55 }, 'Mk IV · A standing static field around the spire shocks and slows everything inside it twice a second.'],
+        ['Storm Lord', 26000, { dmg: 12, chain: 10, rateX: 0.7, storm: 2.5, stormRate: 0.6, ability: { id: 'tempest', name: 'Tempest', cd: 55, dur: 6, mul: 2.5, rate: 0.1 } },
+          'Mk V · Lightning falls from the sky on random slimes in range for 2.5× damage. Ability: Tempest strikes the whole field for 6s.'],
+      ]),
+    ] },
+
+  { id: 'inferno', name: 'Inferno Forge', emoji: '🌋', color: '#ff6a1f', cat: 'siege', cost: 1900, levels: true,
+    desc: 'A furnace with a focusing nozzle. Its beam burns hotter the longer it holds one target — a behemoth killer that swarms simply outnumber.',
+    kind: 'siegebeam', aim: 'strong', range: 150, rate: 0.2, dmg: 0.6, pierce: 1, dtype: 'fire', ap: true, boss: 0.5, dot: 2, dotT: 3, ramp: 4, rampT: 4, beams: 1,
+    paths: [
+      P('Mark', [
+        ['Bellows', 2100, { dmg: 0.4, ramp: 1, rampT: -1.2, dot: 2 }, 'Mk II · Hotter fire: reaches 6× damage instead of 5×, and gets there 30% sooner. Stronger burn.'],
+        ['Split Nozzle', 4800, { dmg: 1.0, beams: 1, rangeX: 1.1 }, 'Mk III · The beam splits: a second stream holds the next-toughest slime at 60% power.'],
+        ['Slag Tap', 10500, { dmg: 2.5, dot: 4, pool: 1.2, poolR: 34, poolLife: 4 }, 'Mk IV · Molten slag pools on the road under the target and burns ground slimes that cross it.'],
+        ['Solar Lance', 28000, { dmg: 5.5, rangeX: 1.25, boss: 1, dot: 12, lance: 0.7, ability: { id: 'meltdown', name: 'Meltdown', cd: 60, dur: 8, mul: 2 } },
+          'Mk V · The beam becomes a lance that sears every slime in its line for 70% damage. Ability: Meltdown — instant full heat and double damage for 8s.'],
+      ]),
+    ] },
+
+  { id: 'bastion', name: 'Railgun Bastion', emoji: '🏯', color: '#9aa3b0', cat: 'siege', cost: 2400, levels: true,
+    desc: 'A fortress-mounted kinetic cannon. One slug crosses the map and goes through everything in its line — then takes a long time to reload.',
+    kind: 'beam', line: true, rail: true, range: 420, rate: 3.0, dmg: 14, pierce: 30, dtype: 'energy', ap: true, crit: 0.1, critMul: 3, lineW: 10,
+    paths: [
+      P('Mark', [
+        ['Rangefinder', 2600, { dmg: 10, rangeX: 1.15, crit: 0.15, critMul: 0.5, detect: true }, 'Mk II · +10 damage and a ranging scope: 25% crits for 3.5×, sees Phase slimes, +15% range.'],
+        ['Impact Driver', 5600, { dmg: 16, impact: 0.35, impactR: 40 }, 'Mk III · Every slime the slug passes through bursts in a shockwave that hits its neighbours for 35% damage.'],
+        ['Momentum Rails', 12000, { dmg: 35, pierce: 20, rateX: 0.85, pierceRamp: 0.15, pierceRampCap: 1.5 }, 'Mk IV · The slug gains +15% damage for each slime it has already pierced (up to +150%). Reloads faster.'],
+        ['Skybreaker', 32000, { dmg: 75, pierce: 50, global: true, crit: 0.1, critMul: 1, boss: 1, ability: { id: 'orbital', name: 'Orbital Strike', cd: 70, dmg: 5000, r: 150, delay: 0.9 } },
+          'Mk V · Global range: the slug crosses the whole field. 35% crits for 4.5×, double damage to behemoths. Ability: Orbital Strike on the strongest slime.'],
+      ]),
+    ] },
+
+  { id: 'void', name: 'Void Annihilator', emoji: '🌌', color: '#b14dff', cat: 'siege', cost: 4800, levels: true,
+    desc: 'Tears open miniature black holes on the road that drag slimes together and crush them. Bosses barely notice the pull.',
+    kind: 'vortex', range: 190, rate: 6, dmg: 3, pierce: 60, dtype: 'magic', ap: true, detect: true,
+    holes: 1, holeR: 46, pullR: 110, pull: 80, holeLife: 3.5, crushRate: 0.25,
+    paths: [
+      P('Mark', [
+        ['Deep Well', 4200, { dmg: 2, holeR: 14, pullR: 30, pull: 40, holeLife: 0.5 }, 'Mk II · A larger singularity with a much stronger pull that stays open longer.'],
+        ['Implosion', 9000, { dmg: 4, implode: 8 }, 'Mk III · When a singularity closes it implodes, hitting everything it was holding for 8× crush damage.'],
+        ['Binary Singularity', 17000, { dmg: 7, holes: 1, rateX: 0.55, pull: 30 }, 'Mk IV · Keeps two singularities open at once and opens them almost twice as often.'],
+        ['Event Horizon', 42000, { dmg: 18, holeR: 14, pullR: 30, pull: 50, holeLife: 1, execute: 0.15, ability: { id: 'singularity', name: 'Singularity', cd: 75, dur: 6, r: 120, pullR: 300, pull: 420, mul: 3, implode: 20 } },
+          'Mk V · Any non-boss slime in the core below 15% health is erased outright. Ability: Singularity opens a giant black hole on the strongest slime.'],
+      ]),
+    ] },
 ];
 
 export const TOWER_MAP = Object.fromEntries(TOWERS.map((t) => [t.id, t]));
@@ -398,9 +481,10 @@ export const CATEGORIES = [
   { id: 'trap', name: 'Traps', emoji: '🕸️' },
   { id: 'support', name: 'Support', emoji: '🐝' },
   { id: 'summon', name: 'Summoners', emoji: '🐉' },
+  { id: 'siege', name: 'Siege', emoji: '💥' },
 ];
 
-/** Human readable descriptions auto-generated from upgrade mods (keeps 420 upgrades maintainable). */
+/** Human readable descriptions auto-generated from upgrade mods (keeps 470 upgrades maintainable). */
 const LABELS = {
   dmg: (v) => `${v > 0 ? '+' : ''}${v} damage`, pierce: (v) => `+${v} pierce`, count: (v) => `+${v} projectiles`,
   rateX: (v) => `${Math.round((1 / v - 1) * 100)}% faster attacks`, rangeX: (v) => `+${Math.round((v - 1) * 100)}% range`,
@@ -415,6 +499,11 @@ const LABELS = {
   bank: (v) => `+${Math.round(v * 100)}% interest on banked cash`, discount: (v) => `${Math.round(v * 100)}% discount nearby`, bounty: (v) => `+${Math.round(v * 100)}% pop cash nearby`,
   lifeRegen: (v) => `+${v} lives per wave`, brittle: () => 'targets take +1 damage from all hits', strip: () => 'strips Phase & Regen', bossSlow: () => 'slows behemoths',
   bossKnock: () => 'pushes behemoths', fling: (v) => `flings ${v} shards`, mBoom: () => 'minions explode', dtype: (v) => `${v} damage`,
+  echo: (v) => `second detonation (${Math.round(v * 100)}%)`, shock: (v) => `${v}s staggering shockwave`, meteorEvery: (v) => `meteor every ${v} shots`,
+  fork: (v) => `${v} forked bolts per strike`, field: () => 'standing static field', storm: () => 'sky strikes in range',
+  beams: (v) => `+${v} beam`, pool: () => 'leaves molten pools', lance: () => 'beam pierces a whole line', ramp: (v) => `+${v}× peak heat damage`,
+  impact: (v) => `impact shockwaves (${Math.round(v * 100)}%)`, pierceRamp: (v) => `+${Math.round(v * 100)}% damage per slime pierced`, global: () => 'global range',
+  holes: (v) => `+${v} singularity`, implode: (v) => `implosion (${v}× damage)`, execute: (v) => `erases non-boss slimes under ${Math.round(v * 100)}% health`, pull: (v) => `+${v} pull`,
 };
 export function describeMods(m) {
   const out = [];

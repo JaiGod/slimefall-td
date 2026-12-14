@@ -1,0 +1,213 @@
+/**
+ * towerpanel.js — everything the UI says about a tower: the selected-tower panel (level, live DPS,
+ * upgrade cards with before → after numbers, abilities, mastery, sell) and the shared read-outs
+ * used by the shop tooltip and the Almanac (role, damage type, what it is good and bad against).
+ */
+import { h, bar, seg, toast } from './dom.js';
+import { TARGET_MODES } from '../config.js';
+import { CATEGORIES, describeMods } from '../data/towers.js';
+import { ENEMIES } from '../data/enemies.js';
+import { heroXpFor } from '../data/heroes.js';
+import { masteryInfo, MASTERY_RANKS } from '../data/meta.js';
+import { applyMods } from '../game/game.js';
+import { fmt } from '../util.js';
+import { audio } from '../audio.js';
+
+const KIND_LABEL = { proj: 'Projectile', beam: 'Beam', aoe: 'Pulse', aura: 'Aura', trap: 'Trap layer', orbit: 'Orbiting blades', support: 'Support', farm: 'Income',
+  summon: 'Summoner', mortar: 'Artillery', siegebeam: 'Sustained beam', vortex: 'Singularity' };
+export const kindLabel = (k) => KIND_LABEL[k] || (k ? k[0].toUpperCase() + k.slice(1) : '');
+/** Damage types: label + the element colour shared with models and FX (docs/ARCHITECTURE.md, "Visual events"). */
+export const DTYPE = { sharp: ['Sharp', '#e5e7eb'], blast: ['Blast', '#ffb347'], fire: ['Fire', '#ff6a1f'], ice: ['Ice', '#8fe1ff'], energy: ['Energy', '#fff27a'],
+  magic: ['Magic', '#c08bff'], poison: ['Poison', '#9bff3d'], nature: ['Nature', '#7ed957'] };
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const dtypeChip = (d) => (DTYPE[d] ? h('span.tag.dt', h('i', { style: { background: DTYPE[d][1] } }), DTYPE[d][0]) : null);
+export const stars = (n, max = 5) => h('span.stars', { 'aria-label': `Level ${n} of ${max}` }, Array.from({ length: max }, (_, i) => h('i' + (i < n ? '.on' : ''), '★')));
+const short = (v) => (v >= 1e4 ? fmt(v) : v >= 100 ? String(Math.round(v)) : String(+v.toFixed(1)));
+
+const pct = (v) => Math.round(v * 100) + '%', plusPct = (v) => (v < 0 ? '−' + pct(-v) : '+' + pct(v)), int = (v) => String(Math.round(v)), dec = (v) => String(+v.toFixed(1)), sec = (v) => +v.toFixed(1) + 's';
+/** [stat key, label, formatter] in display priority. `rate` is seconds between attacks, shown as attacks per second. */
+const STATS = [
+  ['dmg', 'Damage', dec], ['rate', 'Attacks per second', (v) => (1 / v).toFixed(2)], ['range', 'Range', (v) => (v >= 2000 ? 'Whole map' : int(v))], ['pierce', 'Pierce', int],
+  ['count', 'Shots', int], ['splash', 'Blast radius', int], ['chain', 'Chain jumps', int], ['dot', 'Damage over time', (v) => dec(v) + '/s'],
+  ['slow', 'Slow', pct], ['stun', 'Stun', sec], ['knock', 'Knockback', int], ['crit', 'Crit chance', pct], ['boss', 'Versus behemoths', plusPct],
+  ['income', 'Income per wave', (v) => '$' + fmt(v)], ['bank', 'Interest', pct], ['lifeRegen', 'Lives per wave', int],
+  ['buffRate', 'Ally attack speed', plusPct], ['buffDmg', 'Ally damage', (v) => '+' + dec(v)], ['buffRange', 'Ally range', plusPct], ['buffPierce', 'Ally pierce', (v) => '+' + int(v)],
+  ['discount', 'Discount nearby', pct], ['bounty', 'Pop cash nearby', plusPct],
+  ['blades', 'Blades', int], ['mMax', 'Minions', int], ['mDmg', 'Minion damage', dec], ['mHp', 'Minion health', int], ['trapMax', 'Traps', int], ['trapPierce', 'Trap uses', int],
+  // siege towers (data/towers.js header)
+  ['echo', 'Second blast', pct], ['shock', 'Stagger', sec], ['fork', 'Forked bolts', int], ['beams', 'Targets held', int], ['ramp', 'Bonus at full heat', (v) => '×' + dec(1 + v)],
+  ['holes', 'Singularities', int], ['pull', 'Pull strength', int], ['impact', 'Impact shockwave', pct], ['execute', 'Executes below', pct],
+];
+const NO_RATE = ['farm', 'support'];
+/** For these kinds `rate` is not an attack speed: a damage tick (Inferno) or the pause between singularities (Void). */
+const RATE_AS = { siegebeam: (v) => ['Damage ticks per second', (1 / v).toFixed(1)], vortex: (v) => ['Singularity every', sec(v)] };
+const FLAGS = { detect: 'Sees Phase slimes', ap: 'Pierces armour', homing: 'Homing shots', brittle: 'Makes targets brittle', strip: 'Strips Phase and Regen', bossSlow: 'Slows behemoths',
+  bossKnock: 'Pushes behemoths', grantDetect: 'Allies see Phase slimes', buffAp: 'Allies pierce armour', global: 'Reaches the whole map', mBoom: 'Minions explode', sniper: 'Reaches the whole map', line: 'Hits everything in a line' };
+
+/** Stat rows worth showing for a stat block (effective or base). */
+export function statRows(s, max = 6) {
+  const out = [];
+  for (const [k, label, f] of STATS) {
+    const v = s[k]; if (typeof v !== 'number' || !v) continue;
+    if (k === 'rate' && NO_RATE.includes(s.kind)) continue;
+    if (k === 'rate' && RATE_AS[s.kind]) { out.push(RATE_AS[s.kind](v)); continue; }
+    if (k === 'range' && (s.sniper || s.global)) { out.push([label, 'Whole map']); continue; }
+    if (k === 'pierce' && (v <= 1 || NO_RATE.includes(s.kind))) continue;
+    if (k === 'count' && v <= 1) continue;
+    out.push([label, f(v)]); if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** What an upgrade changes: apply its mods to a copy of the tower's base stats and diff. */
+export function upgradeDeltas(base, mods) {
+  const after = { ...base }; applyMods(after, mods);
+  const nums = [], flags = [];
+  for (const [k, label, f] of STATS) {
+    const a = base[k] || 0, b = after[k] || 0;
+    if (a === b || typeof b !== 'number' || typeof a !== 'number') continue;
+    if (k === 'rate' && (NO_RATE.includes(after.kind) || !a || !b)) continue;
+    const ra = k === 'rate' && RATE_AS[after.kind];
+    nums.push({ label: ra ? ra(b)[0] : label, from: a ? (ra ? ra(a)[1] : f(a)) : null, to: ra ? ra(b)[1] : f(b), better: k === 'rate' ? b < a : b > a });
+  }
+  if (after.dtype !== base.dtype && DTYPE[after.dtype]) flags.push(`${DTYPE[after.dtype][0]} damage`);
+  if (after.kind !== base.kind) flags.push(`Becomes: ${kindLabel(after.kind)}`);
+  for (const k in FLAGS) if (after[k] && !base[k]) flags.push(FLAGS[k]);
+  if (mods.ability) flags.push(`Ability: ${mods.ability.name}`);
+  return { nums, flags };
+}
+
+/** Good-against / weak-against lines derived from the stat block, so new towers describe themselves. */
+export function matchups(def) {
+  const good = [], weak = [], k = def.kind;
+  if (def.splash || def.chain || ['aoe', 'aura', 'mortar', 'orbit', 'vortex'].includes(k) || def.radial || (def.pierce || 1) >= 5) good.push('crowds');
+  if (def.boss || def.sniper || def.rail || (def.dmg || 0) >= 4 || k === 'siegebeam') good.push('behemoths and bosses');
+  if (def.slow || def.stun || def.knock) good.push('fast slimes');
+  if (def.detect) good.push('Phase slimes');
+  if (def.ap) good.push('armoured slimes');
+  if (k === 'farm' || def.income) good.push('your wallet');
+  if (k === 'support') good.push('every tower in its reach');
+  if (k === 'trap') good.push('stragglers near the gate');
+  const immune = Object.values(ENEMIES).filter((e) => e.immune?.includes(def.dtype) && !e.secret).map((e) => e.name);
+  if (immune.length && (def.dmg || def.dot)) weak.push(`${immune.slice(0, 3).join(', ')} (immune to ${def.dtype})`);
+  if (['trap', 'summon'].includes(k)) weak.push('flying slimes');
+  if (!def.detect && !['support', 'farm'].includes(k)) weak.push('Phase slimes until upgraded');
+  return { good, weak };
+}
+
+/** Lifetime mastery line for a tower type; `extra` = pops from the running game not yet in the profile. */
+export function masteryRow(profile, id, extra = 0) {
+  const m = masteryInfo((profile.mastery[id] || 0) + extra);
+  return h('div.mastery', { title: m.next ? `${m.pops.toLocaleString()} of ${m.next.toLocaleString()} pops to ${MASTERY_RANKS[m.rank + 1].name}` : `${m.pops.toLocaleString()} pops — highest rank` },
+    h('span.m-badge.r' + m.rank, m.rank ? ROMAN[m.rank] || 'VI' : '–'),
+    h('div.m-txt', h('b', `${m.name} mastery`), h('small', m.rank ? `Build and upgrade cost −${Math.round(m.discount * 100)}%` : `${fmt(MASTERY_RANKS[1].pops - m.pops)} pops to the first perk`), bar(m.f, 'var(--brass)')));
+}
+
+const SELL_CONFIRM = 1500; // towers worth at least this much ask before selling
+
+export class TowerPanel {
+  constructor(hud) { this.hud = hud; this.refs = null; }
+
+  /** Re-render only when something structural changed; numbers are updated in place by tick(). */
+  sig(t) { const g = this.hud.game; return `${t.id}|${t.tiers}|${t.level}|${t.stars}|${t.target}|${t.vis}|${t.abilities.length}|${g.fusionFor(t) ? 1 : 0}`; }
+
+  render(t, side) {
+    const hud = this.hud, g = hud.game, s = t.eff, def = t.def, roster = !t.hero && !t.fusion;
+    const R = (this.refs = { t, abil: [], sig: this.sig(t) });
+    const lvl = t.hero ? `Level ${t.level}` : def.levels ? `Mk ${ROMAN[t.vis]}` : `Level ${t.vis}`;
+    const cat = t.hero ? 'Hero' : t.fusion ? 'Fusion' : CATEGORIES.find((c) => c.id === def.cat)?.name || '';
+    side.append(h('div.tp-head', { style: { '--tc': def.color } },
+      h('div.tp-em', def.emoji),
+      h('div.tp-id', h('div.tp-name', def.name), h('div.tp-sub', cat, h('span', kindLabel(s.kind))), h('div.tp-level', h('b', lvl), stars(t.vis))),
+      h('button.x', { onclick: () => hud.deselect(), 'aria-label': 'Close tower panel' }, '✕')));
+
+    // live combat read-out (income/support towers have nothing to measure)
+    const fights = !NO_RATE.includes(s.kind);
+    if (fights) {
+      const tile = (label, ref) => h('div.tile', ref, h('small', label));
+      side.append(h('div.tp-live', tile('Damage per second', (R.dps = h('b.hot', '0'))), tile('Total damage', (R.total = h('b', '0'))), tile('Pops', (R.pops = h('b', '0'))), tile('Share of kills', (R.share = h('b', '0%')))));
+    }
+    side.append(h('div.tp-stats', statRows(s).map(([k, v]) => h('div.st', h('span', k), h('b', v))),
+      h('div.tags', dtypeChip(s.dtype), s.detect ? h('span.tag', 'Sees Phase') : null, s.ap ? h('span.tag', 'Pierces armour') : null,
+        t.stars ? h('span.tag.vet', { title: 'Veterancy: +5% damage, range and speed per chevron, earned from pops this game' }, 'Veteran ' + '▲'.repeat(t.stars)) : null)));
+    if (roster) side.append(masteryRow(hud.profile, def.id, g.session.mastery[def.id] || 0));
+    if (t.hero) side.append(h('div.hero-xp', h('span', `Hero XP ${Math.floor(t.xp)} / ${heroXpFor(t.level)}`), bar(t.level >= 20 ? 1 : t.xp / heroXpFor(t.level), '#80deea')), h('p.hint', t.hero.lore));
+
+    if ((['proj', 'beam', 'mortar', 'aoe', 'siegebeam', 'vortex'].includes(s.kind) && s.range < 2000) || s.sniper || s.global) {
+      side.append(h('div.field', h('label', 'Targets'), seg(TARGET_MODES.map((m, i) => ({ v: i, label: m[0].toUpperCase() + m.slice(1) })), t.target, (v) => { t.target = v; R.sig = this.sig(t); }, 'target')));
+    }
+
+    // upgrades: one card per path (siege towers have a single "Mark" path)
+    if (!t.hero) {
+      const n = t.fusion ? 1 : def.paths.length, paths = h('div.paths');
+      for (let p = 0; p < n; p++) {
+        const info = g.upgradeInfo(t, p); if (!info) continue;
+        const pips = h('span.pips', info.path.ups.map((u, i) => h('i.pip' + (i < t.tiers[p] ? '.on' : ''), { title: u.name })));
+        let body;
+        if (info.maxed) body = h('div.up-max', def.levels ? 'Mk V — fully upgraded' : 'Path complete');
+        else {
+          const d = upgradeDeltas(t.base, info.up.mods), desc = (info.up.desc || describeMods(info.up.mods)).replace(/^Mk [IV]+ · /, '');
+          const title = def.levels ? `Mk ${ROMAN[info.tier + 1]}: ${info.up.name}` : info.up.name;
+          body = h('button.up' + (info.locked ? '.locked' : ''), { 'data-cost': info.locked ? 1e12 : info.cost, disabled: !!info.locked,
+            onclick: () => { if (g.upgrade(t, p)) { audio.sfx('upgrade'); hud.refreshShop(); } else { audio.sfx('leak'); toast('Not enough cash', 'bad'); } } },
+            h('div.up-top', h('span.up-name', title), h('span.up-cost', info.locked ? 'Locked' : '$' + fmt(info.cost))),
+            info.locked ? h('div.up-desc', info.locked) : [
+              d.nums.length ? h('div.deltas', d.nums.slice(0, 4).map((x) => h('div.delta' + (x.better ? '' : '.worse'), h('span', x.label), x.from == null ? h('b', h('em', 'new'), x.to) : h('b', h('s', x.from), h('i', '→'), x.to)))) : null,
+              d.flags.length ? h('div.tags', d.flags.map((f) => h('span.tag.gain', f))) : null,
+              !d.nums.length || def.levels || d.nums.length > 4 ? h('div.up-desc', desc) : null]);
+        }
+        paths.append(h('div.path.p' + p + (def.levels ? '.mark' : ''), h('div.path-name', h('span', def.levels ? 'Next mark' : info.path.name, n > 1 ? h('kbd', String(p + 1)) : null), pips), body));
+      }
+      side.append(paths);
+    }
+
+    for (const a of t.abilities) {
+      const small = h('small', ''), btn = h('button.ability', { onclick: () => g.useAbility(t, a) }, h('span.ring', h('span', '⚡')), h('span.ab-txt', h('b', a.name), small));
+      R.abil.push({ a, btn, small }); side.append(btn);
+    }
+
+    const fu = g.fusionFor(t);
+    if (fu) side.append(h('button.btn.fuse', { 'data-cost': fu.cost, onclick: () => { hud.bankDamage(t); hud.bankDamage(fu.partner); const nt = g.fuse(t); if (nt) { toast(`Fused into ${fu.recipe.emoji} ${fu.recipe.name}`, 'good'); audio.sfx('ability'); hud.select(nt); } } },
+      `Fuse into ${fu.recipe.emoji} ${fu.recipe.name}`, h('b', '$' + fmt(fu.cost))));
+
+    const nosell = g.mods.has('nosell') && !g.sandbox, value = g.sellValue(t);
+    // the "tap again" state lives on the panel, not on this render: the panel is rebuilt whenever the tower changes
+    // (a veterancy star mid-fight, say) and the second tap must still sell
+    const armed = this.armed(t);
+    R.sell = h('button.btn.sell' + (armed ? '.armed' : ''), { disabled: nosell, onclick: () => this.sell(t) }, nosell ? 'No refunds this game' : [armed ? 'Tap again to sell' : 'Sell', h('b', '$' + fmt(value))]);
+    side.append(R.sell);
+    this.tick();
+  }
+
+  armed(t) { return !!this.arm && this.arm.t === t && performance.now() < this.arm.until; }
+
+  /** Expensive towers need a second tap within 3 s — a mis-tap on a phone should not cost a Mk V. */
+  sell(t) {
+    const hud = this.hud, g = hud.game, R = this.refs, value = g.sellValue(t);
+    if (value >= SELL_CONFIRM && !g.sandbox && !this.armed(t)) {
+      this.arm = { t, until: performance.now() + 3000 };
+      R.sell.classList.add('armed'); R.sell.replaceChildren('Tap again to sell', h('b', '$' + fmt(value)));
+      clearTimeout(this.armT); this.armT = setTimeout(() => { const now = this.refs; if (now?.t === t && now.sell.isConnected) { now.sell.classList.remove('armed'); now.sell.replaceChildren('Sell', h('b', '$' + fmt(g.sellValue(t)))); } }, 3000);
+      return;
+    }
+    this.arm = null;
+    hud.bankDamage(t);
+    if (g.sell(t)) { audio.sfx('sell'); hud.floatGain(`+$${fmt(value)}`); hud.deselect(); }
+  }
+
+  tick() {
+    const R = this.refs; if (!R) return;
+    const t = R.t, g = this.hud.game;
+    if (R.dps) {
+      R.dps.textContent = short(this.hud.dpsOf(t)); R.total.textContent = fmt(t.dmgDone); R.pops.textContent = fmt(t.pops);
+      let all = 0; for (const o of g.towers) all += o.pops;
+      R.share.textContent = all ? Math.round((t.pops / all) * 100) + '%' : '–';
+    }
+    for (const x of R.abil) {
+      const cd = Math.max(0, t.abilityCds[x.a.name] || 0), ready = cd <= 0;
+      x.btn.classList.toggle('ready', ready); x.btn.disabled = !ready;
+      x.btn.style.setProperty('--p', String(ready ? 1 : Math.max(0, 1 - cd / (x.a.cd || 1))));
+      x.small.textContent = ready ? 'Ready' : `${Math.ceil(cd)}s`;
+    }
+  }
+}

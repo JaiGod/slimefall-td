@@ -9,3 +9,4 @@ Thumbs.db
 *.keystore
 *.jks
 .env
+__pycache__/

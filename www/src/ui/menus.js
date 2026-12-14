@@ -1,16 +1,19 @@
 /**
  * menus.js — every out-of-game screen. Each export renders into #screen-menu.
  */
-import { h, $, clear, modal, toast, bar } from './dom.js';
+import { h, $, clear, modal, toast, bar, seg } from './dom.js';
 import { DIFFICULTIES, xpForLevel, PRESTIGE_LEVEL, VERSION } from '../config.js';
 import { MAPS, MAP_MAP, CAMPAIGN, REGIONS, TIER_INFO, THEMES } from '../data/maps.js';
 import { TOWERS, TOWER_MAP, CATEGORIES, describeMods } from '../data/towers.js';
 import { HEROES, HERO_MAP } from '../data/heroes.js';
 import { ENEMIES, rbe } from '../data/enemies.js';
-import { RESEARCH, RELICS, RARITY, RESOURCES, RECIPES, POWERS, ACHIEVEMENTS, MODIFIERS, SKINS, TRAILS, SEASON_SHOP, FUSIONS, WEATHER, currentSeason } from '../data/meta.js';
-import { exportSave, importSave, claimQuest, refreshQuests, rollRelic, addStat, doPrestige, canPrestige, checkAchievements, defaultProfile } from '../save.js';
+import { RESEARCH, RELICS, RARITY, RESOURCES, RECIPES, POWERS, ACHIEVEMENTS, MODIFIERS, SKINS, TRAILS, SEASON_SHOP, FUSIONS, WEATHER, MASTERY_RANKS, MASTERY_DISCOUNT, masteryInfo, currentSeason } from '../data/meta.js';
+import { exportSave, importSave, claimQuest, refreshQuests, rollRelic, addStat, doPrestige, canPrestige, checkAchievements, defaultProfile, loginState } from '../save.js';
 import { fmt, encode, decode, dayKey, mulberry32, hashStr } from '../util.js';
 import { audio } from '../audio.js';
+import { kindLabel, dtypeChip, statRows, matchups, masteryRow, ROMAN } from './towerpanel.js';
+import { slimeTip, slimeColor } from './waveinfo.js';
+import { loginDialog, barList } from './rewards.js';
 
 const root = () => clear($('#screen-menu'));
 const chips = (p) => h('div.chips', h('span.chip', `⭐ Lv ${p.level}${p.prestige ? ` · ♻️${p.prestige}` : ''}`), h('span.chip', `💎 ${fmt(p.gems)}`), h('span.chip', `🔬 ${p.research}`));
@@ -18,8 +21,7 @@ function page(app, title, ...content) {
   const r = root();
   r.append(h('div.page', h('div.page-head', h('button.btn.back', { onclick: () => app.show('title') }, '← Back'), h('h1', title), chips(app.profile)), h('div.page-body', ...content)));
 }
-const masteryLevel = (pops) => (pops >= 250000 ? 4 : pops >= 50000 ? 3 : pops >= 10000 ? 2 : pops >= 1000 ? 1 : 0);
-const MASTERY = ['', '🥉', '🥈', '🥇', '💠'];
+const tile = (v, k) => h('div.tile', h('b', v), h('small', k));
 const mapUnlocked = (p, m) => {
   if (m.secret) return !!p.stats.konami;
   if (m.event) return currentSeason()?.id === m.event;
@@ -38,8 +40,12 @@ export function title(app) {
   const cp = p.checkpoint;
   const big = (emoji, label, sub, fn, cls = '') => h('button.menu-btn' + cls, { onclick: fn }, h('span.mb-em', emoji), h('span.mb-txt', h('b', label), h('small', sub)));
   const icon = (emoji, label, fn, badge) => h('button.icon-btn', { onclick: fn }, h('span', emoji), h('small', label), badge ? h('i.badge', badge) : null);
+  const login = loginState(p);
+  app.refreshTitle = () => { if ($('#screen-menu .title')) title(app); };
   r.append(h('div.title',
-    h('div.title-top', chips(p), h('button.btn.small', { onclick: () => settings(app) }, '⚙️')),
+    h('div.title-top', chips(p), h('div.row',
+      h('button.btn.small.daily' + (login.claimable ? '.ready' : ''), { 'data-act': 'login', onclick: () => loginDialog(app) }, '🎁 Daily reward', login.claimable ? h('i.badge', '1') : null),
+      h('button.btn.small', { 'data-act': 'settings', 'aria-label': 'Settings', onclick: () => settings(app) }, '⚙️'))),
     logo,
     season ? h('div.season', { style: { borderColor: season.color } }, `${season.emoji} ${season.name} is live! ${season.desc}`) : null,
     h('div.menu-main',
@@ -56,7 +62,7 @@ export function title(app) {
       icon('🏺', 'Relics', () => app.show('relics')), icon('⚒️', 'Workshop', () => app.show('workshop')),
       icon('🛍️', 'Shop', () => app.show('shop')), icon('📜', 'Quests', () => app.show('quests'), questsReady || null),
       icon('🏅', 'Achievements', () => app.show('achievements')), icon('🏆', 'Leaderboards', () => app.show('leaderboard')),
-      icon('📖', 'Almanac', () => app.show('almanac')), icon('👤', 'Profile', () => profileDialog(app))),
+      icon('📖', 'Almanac', () => app.show('almanac')), icon('📊', 'Statistics', () => app.show('stats')), icon('👤', 'Profile', () => profileDialog(app))),
     h('div.foot', h('span#version', 'v' + VERSION), ' · ', h('a', { href: 'https://github.com/jaineil32624/slimefall-td', target: '_blank', id: 'gh-link' }, 'GitHub'), ' · 100% original game · made with 💚')));
 }
 
@@ -257,39 +263,90 @@ export function almanac(app, tab = 'towers') {
   const p = app.profile;
   const tabs = h('div.tabs', [['towers', '🗼 Towers'], ['slimes', '🟢 Slimes'], ['fusions', '🧬 Fusions'], ['weather', '⛅ Weather']].map(([k, l]) => h('button.btn.small' + (tab === k ? '.primary' : ''), { onclick: () => almanac(app, k) }, l)));
   let body;
-  if (tab === 'towers') body = h('div.cards.small', TOWERS.map((t) => {
-    const ml = masteryLevel(p.mastery[t.id] || 0);
-    return h('button.rcard', { style: { '--c': t.color }, onclick: () => towerDetail(t, p) }, h('div.rc-em', t.emoji), h('b', t.name), h('small', `$${t.cost} · ${CATEGORIES.find((c) => c.id === t.cat).name}`), h('small', `${MASTERY[ml] || '—'} ${fmt(p.mastery[t.id] || 0)} pops`));
-  }));
-  else if (tab === 'slimes') body = h('div.cards.small', Object.entries(ENEMIES).filter(([, e]) => !e.secret).map(([k, e]) => h('div.rcard', h('div.slime-dot', { style: { background: e.color === 'rainbow' ? 'linear-gradient(90deg,#f55,#ff5,#5f5,#5ff,#f5f)' : e.color, width: Math.min(46, e.r * 1.6) + 'px', height: Math.min(46, e.r * 1.6) + 'px' } }),
-    h('b', e.name), h('small', `${e.boss ? '👑 Boss' : e.big ? '🐘 Behemoth' : 'Layer'} · HP ${e.hp} · RBE ${rbe(k)}`), e.immune ? h('small', `Immune: ${e.immune.join(', ')}`) : null, e.armor ? h('small', '🛡 Armored') : null, e.ai ? h('small', `🧠 ${{ leap: 'Leaps forward', heal: 'Heals allies', emp: 'Stuns towers' }[e.ai]}`) : null)));
+  if (tab === 'towers') body = CATEGORIES.filter((c) => TOWERS.some((t) => t.cat === c.id)).map((c) => h('section.alm-cat', h('h3', `${c.emoji} ${c.name}`), h('div.cards.small', TOWERS.filter((t) => t.cat === c.id).map((t) => {
+    const m = masteryInfo(p.mastery[t.id] || 0);
+    return h('button.rcard', { style: { '--c': t.color }, onclick: () => towerDetail(t, p) }, h('div.rc-em', t.emoji), h('b', t.name), h('small', `$${t.cost}, ${kindLabel(t.kind).toLowerCase()}`),
+      h('small.alm-rank', h('span.m-badge.r' + m.rank, m.rank ? ROMAN[m.rank] || 'VI' : '–'), `${m.name}, ${fmt(m.pops)} pops`));
+  }))));
+  else if (tab === 'slimes') body = h('div.cards.small.slimes', Object.entries(ENEMIES).filter(([, e]) => !e.secret).map(([k, e]) => h('div.rcard', h('div.slime-dot', { style: { background: slimeColor(e), width: Math.min(46, e.r * 1.6) + 'px', height: Math.min(46, e.r * 1.6) + 'px' } }),
+    h('b', e.name), h('small', `${e.boss ? 'Boss' : e.big ? 'Behemoth' : 'Layer'}, HP ${e.hp}, RBE ${rbe(k)}`), h('small.tip', slimeTip(e)))));
   else if (tab === 'fusions') body = h('div.cards.small', FUSIONS.map((f) => h('div.rcard', { style: { '--c': f.color } }, h('div.rc-em', f.emoji), h('b', f.name), h('small', `${TOWER_MAP[f.a].emoji} ${TOWER_MAP[f.a].name} + ${TOWER_MAP[f.b].emoji} ${TOWER_MAP[f.b].name}`), h('small.muted', 'Place within reach; one must be tier 3+. Select & press Fuse.'))));
   else body = h('div.cards.small', Object.values(WEATHER).map((w) => h('div.rcard', h('div.rc-em', w.emoji), h('b', w.name), h('small', w.desc))));
   page(app, '📖 Almanac', tabs, body);
 }
 function towerDetail(t, p) {
-  modal(`${t.emoji} ${t.name}`, h('div.tdetail', h('p', t.desc), h('p.muted', `Cost $${t.cost} · Range ${t.range || '—'} · ${t.dtype || ''} · Mastery pops: ${fmt(p.mastery[t.id] || 0)}`),
-    t.paths.map((path, i) => h('div.path.p' + i, h('div.path-name', path.name), h('ol', path.ups.map((u) => h('li', h('b', u.name), ` ($${fmt(u.cost)}) — `, u.desc || describeMods(u.mods)))))),
-    h('p.muted', '📐 Crosspath rule: up to 7 tiers total, and only one path may reach tier 3 or higher (e.g. 5-2-0, 4-2-1, 3-2-2).')), [], { wide: true });
+  const m = matchups(t), mi = masteryInfo(p.mastery[t.id] || 0);
+  modal(`${t.emoji} ${t.name}`, h('div.tdetail',
+    h('p', t.desc),
+    h('div.tip-stats', h('div.st', h('span', 'Cost'), h('b', '$' + fmt(t.cost))), statRows(t, 5).map(([k, v]) => h('div.st', h('span', k), h('b', v)))),
+    h('div.tags', h('span.tag', kindLabel(t.kind)), dtypeChip(t.dtype), t.detect ? h('span.tag', 'Sees Phase') : null, t.ap ? h('span.tag', 'Pierces armour') : null),
+    m.good.length ? h('p.tip-line.good', h('b', 'Good against '), m.good.join(', ')) : null,
+    m.weak.length ? h('p.tip-line.weak', h('b', 'Struggles with '), m.weak.join(', ')) : null,
+    masteryRow(p, t.id),
+    h('div.ranks', MASTERY_RANKS.slice(1).map((r, i) => h('span.rank' + (mi.rank > i ? '.on' : ''), h('b', r.name), h('small', `${fmt(r.pops)} pops`), h('small', `−${Math.round((i + 1) * MASTERY_DISCOUNT * 100)}% build cost`)))),
+    t.paths.map((path, i) => h('div.path.p' + i + (t.levels ? '.mark' : ''), h('div.path-name', t.levels ? 'Marks II to V' : path.name),
+      h('ol', path.ups.map((u) => h('li', h('b', u.name), ` ($${fmt(u.cost)}): `, (u.desc || describeMods(u.mods)).replace(/^Mk [IV]+ · /, '')))))),
+    h('p.muted', t.levels ? 'Siege towers have a single upgrade track. Every mark rebuilds the tower into something visibly bigger.'
+      : 'Crosspath rule: up to 7 tiers in total, and only one path may reach tier 3 or higher (for example 5-2-0, 4-2-1 or 3-2-2).')), [], { wide: true });
 }
 
 // ═════════════════════════ SETTINGS ═════════════════════════
-export function settings(app) {
+/** The settings form. Shared by the title-screen dialog and the in-game pause menu (`ingame` hides save management). */
+export function settingsBody(app, { ingame = false } = {}) {
   const p = app.profile, S = p.settings;
-  const tog = (key, label, fn) => h('label.ck', h('input', { type: 'checkbox', checked: S[key], onchange: (e) => { S[key] = e.target.checked; fn?.(S[key]); app.save(); } }), ' ' + label);
-  const range = (key, fn) => h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: S[key], oninput: (e) => { S[key] = +e.target.value; fn(); app.save(); } });
-  const q = h('select', { onchange: (e) => { S.particles = e.target.value; app.save(); } }, ['high', 'med', 'low'].map((v) => h('option', { value: v, selected: S.particles === v }, v)));
-  modal('⚙️ Settings', h('div.settings',
-    tog('music', '🎵 Music', (v) => audio.setMusic(v)), h('label', 'Music volume', range('musicVol', () => audio.setVolumes(S.musicVol, S.sfxVol))),
-    tog('sfx', '🔊 Sound effects', (v) => audio.setSfx(v)), h('label', 'SFX volume', range('sfxVol', () => audio.setVolumes(S.musicVol, S.sfxVol))),
-    tog('shake', '📳 Screen shake'), tog('autoStart', '🔁 Auto-start waves'), h('label', '✨ Particles', q),
-    p.stats.konami ? tog('retro', '🕹️ Retro pixel mode') : null,
-    h('hr'), h('h3', '☁️ Save'),
-    h('div.row', h('button.btn.small', { onclick: () => { const code = exportSave(p); navigator.clipboard?.writeText(code); modal('📤 Export save', h('textarea.code', { readonly: true }, code), [{ label: 'Done' }]); } }, '📤 Export'),
-      h('button.btn.small', { onclick: () => { const ta = h('textarea.code', { placeholder: 'Paste save code…' }); modal('📥 Import save', ta, [{ label: 'Import', cls: 'primary', onclick: () => { try { Object.assign(p, importSave(ta.value)); app.save(true); toast('Save imported!', 'good'); app.show('title'); } catch { toast('Invalid save code', 'bad'); return false; } } }]); } }, '📥 Import'),
-      h('button.btn.small.danger', { onclick: () => { if (confirm('Erase ALL progress? This cannot be undone.')) { Object.assign(p, defaultProfile()); app.save(true); app.show('title'); } } }, '🗑 Reset')),
-    h('p.muted', 'Keyboard: Space = start wave · F = speed · 1/2/3 = upgrade path · Tab = targeting · Del = sell · Esc = cancel/pause · Shift+click = place multiple'),
-    h('p.muted', `Slimefall TD v${VERSION} — original game. Procedural music & art. MIT licensed.`)), [{ label: 'Done', cls: 'primary' }]);
+  const tog = (key, label, fn, hint) => h('label.ck', h('input', { type: 'checkbox', checked: !!S[key], onchange: (e) => { S[key] = e.target.checked; fn?.(S[key]); app.save(); } }), h('span', label, hint ? h('small', hint) : null));
+  const range = (key, label, fn) => h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: S[key], 'aria-label': label, oninput: (e) => { S[key] = +e.target.value; fn(); app.save(); } });
+  const vol = () => audio.setVolumes(S.musicVol, S.sfxVol);
+  const q = h('select', { onchange: (e) => { S.particles = e.target.value; app.game?.particles.setQuality(S.particles); app.save(); } }, [['high', 'High'], ['med', 'Medium'], ['low', 'Low']].map(([v, l]) => h('option', { value: v, selected: S.particles === v }, l)));
+  return h('div.settings',
+    h('div.field', h('label', 'Graphics'),
+      seg([{ v: '3d', label: '3D' }, { v: '3d-low', label: '3D, low detail' }, { v: '2d', label: 'Classic 2D' }], S.gfx || '3d', (v) => app.setGfx(v), 'gfx'),
+      h('small.muted', 'Low detail turns off shadows and glow for older phones. Classic 2D is the original flat view.')),
+    h('div.set-row', tog('music', 'Music', (v) => audio.setMusic(v)), range('musicVol', 'Music volume', vol)),
+    h('div.set-row', tog('sfx', 'Sound effects', (v) => audio.setSfx(v)), range('sfxVol', 'Sound effects volume', vol)),
+    h('div.set-grid',
+      tog('dmgNumbers', 'Damage numbers'), tog('shake', 'Screen shake'),
+      tog('autoStart', 'Start waves automatically', (v) => { if (app.game) app.game.autoStart = v; }),
+      p.stats.konami ? tog('retro', 'Retro pixel mode', () => app.setGfx(S.gfx || '3d')) : null),
+    h('div.field.inline', h('label', 'Particles'), q),
+    ingame ? null : [
+      h('h3', 'Save'),
+      h('div.row', h('button.btn.small', { onclick: () => { const code = exportSave(p); navigator.clipboard?.writeText(code); modal('Export save', h('textarea.code', { readonly: true }, code), [{ label: 'Done' }]); } }, 'Export'),
+        h('button.btn.small', { onclick: () => { const ta = h('textarea.code', { placeholder: 'Paste save code…' }); modal('Import save', ta, [{ label: 'Import', cls: 'primary', onclick: () => { try { Object.assign(p, importSave(ta.value)); app.save(true); toast('Save imported', 'good'); app.show('title'); } catch { toast('That save code is not valid', 'bad'); return false; } } }]); } }, 'Import'),
+        h('button.btn.small.danger', { onclick: () => { if (confirm('Erase ALL progress? This cannot be undone.')) { Object.assign(p, defaultProfile()); app.save(true); app.show('title'); } } }, 'Erase progress')),
+      h('p.muted', 'Keyboard: Space starts a wave, F changes speed, 1/2/3 upgrade a path, Tab changes targeting, Del sells, Esc cancels or pauses, Shift+click places several.'),
+      h('p.muted', `Slimefall TD v${VERSION}. Original game, MIT licensed. Music credits are in CREDITS.md.`)]);
+}
+export function settings(app) { modal('Settings', settingsBody(app), [{ label: 'Done', cls: 'primary' }]); }
+
+// ═════════════════════════ STATISTICS ═════════════════════════
+const MODE_NAME = { campaign: 'Campaign', endless: 'Endless', daily: 'Daily challenge', challenge: 'Challenges', rogue: 'Expedition', coop: 'Local co-op' };
+export function stats(app) {
+  const p = app.profile, S = p.stats, L = p.lastGame, n = (k) => S[k] || 0;
+  const time = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min` : `${Math.floor(sec / 60)} min`);
+  const best = Object.entries(p.records.wave).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]);
+  const endless = Object.entries(p.medals).filter(([, m]) => m.endless).sort((a, b) => b[1].endless - a[1].endless).slice(0, 5);
+  const fav = TOWERS.map((t) => ({ t, pops: p.mastery[t.id] || 0, ts: p.towerStats[t.id] || { built: 0, dmg: 0 } })).filter((x) => x.pops > 0 || x.ts.built > 0).sort((a, b) => b.pops - a.pops).slice(0, 6);
+  page(app, '📊 Statistics',
+    h('div.stats-grid',
+      h('section.panel', h('h3', 'Lifetime'), h('div.tiles',
+        tile(fmt(n('pops')), 'Slimes popped'), tile(fmt(n('waves')), 'Waves survived'), tile(fmt(Math.max(n('games'), n('wins'))), 'Games finished'), tile(fmt(n('wins')), 'Victories'),
+        tile(fmt(n('bosses')), 'Bosses defeated'), tile('$' + fmt(n('cashEarned')), 'Cash earned'), tile(fmt(n('dmgDealt')), 'Damage dealt'), tile(fmt(n('towersPlaced')), 'Towers built'),
+        tile(fmt(n('upgrades')), 'Upgrades bought'), tile(fmt(n('perfectWaves')), 'Perfect waves'), tile(String(n('bestStreak')), 'Best perfect streak'), tile(time(n('playSec')), 'Time defending'))),
+      h('section.panel', h('h3', 'Best waves'),
+        best.length || endless.length ? h('div.best',
+          best.map(([m, w]) => h('div.st', h('span', MODE_NAME[m] || m), h('b', `Wave ${w}`))),
+          endless.map(([id, m]) => h('div.st', h('span', `Endless on ${MAP_MAP[id]?.name || id}`), h('b', `Wave ${m.endless}`))))
+          : h('p.muted', 'Finish a game and your furthest wave in each mode appears here.'),
+        h('h3', 'Daily login'), h('div.best', h('div.st', h('span', 'Current streak'), h('b', `${loginState(p).streak} days`)), h('div.st', h('span', 'Best streak'), h('b', `${p.login.best || 0} days`)), h('div.st', h('span', 'Rewards claimed'), h('b', String(p.login.total || 0))))),
+      h('section.panel', h('h3', 'Favourite towers'),
+        fav.length ? barList(fav.map(({ t, pops, ts }) => ({ emoji: t.emoji, name: t.name, color: t.color, v: pops, text: `${fmt(pops)} pops, ${masteryInfo(pops).name}${ts.built ? `, built ${fmt(ts.built)}×` : ''}` })))
+          : h('p.muted', 'Towers you pop the most slimes with will be ranked here.')),
+      h('section.panel', h('h3', 'Last game'),
+        L ? [h('p.muted', `${L.map}, ${DIFFICULTIES[L.diff]?.name || ''} ${MODE_NAME[L.mode] || L.mode}: ${L.won ? 'victory' : 'defeat'} on wave ${L.wave}, ${new Date(L.at).toLocaleDateString()}`),
+          h('div.tiles.four', tile(fmt(L.pops), 'Pops'), tile(fmt(L.dmg.reduce((a, d) => a + d.dmg, 0)), 'Damage'), tile(String(L.perfect), 'Perfect waves'), tile(time(L.sec), 'Game time')),
+          L.dmg.length ? barList(L.dmg.slice(0, 8).map((d) => ({ emoji: d.emoji, name: d.name + (d.n > 1 ? ` ×${d.n}` : ''), color: d.color, v: d.dmg, text: `${fmt(d.dmg)} damage, ${fmt(d.pops)} pops` }))) : null]
+          : h('p.muted', 'Play a game to see how much damage each tower type dealt.'))));
 }
 
 // ═════════════════════════ DAILY ═════════════════════════

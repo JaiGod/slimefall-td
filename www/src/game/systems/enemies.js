@@ -3,10 +3,25 @@
  * Mixed into Game.prototype by game.js, so `this` is always the Game instance.
  */
 import { W, H, MAX_ENEMIES, TARGET_MODES } from '../../config.js';
-import { ENEMIES, REGEN_PARENT, REGEN_RANK, rbe } from '../../data/enemies.js';
+import { ENEMIES, REGEN_PARENT, REGEN_RANK, SHIELD, rbe, summonType } from '../../data/enemies.js';
 import { endlessScale } from '../../data/waves.js';
+import { Path } from '../path.js';
 import { dist2, TAU, clamp } from '../../util.js';
 import { nextId, CELL, COLS, ROWS, BOSS_HP } from './common.js';
+
+/**
+ * Air lane for one road: a straight line from the road's spawn to its exit. When that line barely crosses the
+ * field (spawn and exit on the same edge, as on Honeycomb Hills) flyers would be untargetable, so the lane
+ * doglegs through the middle of the field instead.
+ */
+function airLane(path) {
+  const a = path.pts[0], b = path.pts[path.pts.length - 1];
+  const inside = ([x, y]) => x > 40 && y > 40 && x < W - 40 && y < H - 40;
+  let on = 0;
+  for (let i = 0; i <= 40; i++) if (inside([a[0] + (b[0] - a[0]) * (i / 40), a[1] + (b[1] - a[1]) * (i / 40)])) on++;
+  const straight = Math.hypot(b[0] - a[0], b[1] - a[1]) * (on / 40);
+  return new Path(straight >= 480 ? [a, b] : [a, [W / 2, H / 2], b]);
+}
 
 export class EnemyManager {
   enemyHpScale(def) {
@@ -20,17 +35,22 @@ export class EnemyManager {
   spawnEnemy(type, pi, d, flags = {}, origin = null) {
     if (this.enemies.length >= MAX_ENEMIES) return null;
     const def = ENEMIES[type];
-    let hp = def.hp;
+    let hp = def.hp, hpX = 1;
     if (def.boss) hp = 520 * Math.pow(Math.max(20, flags.bossWave || this.wave) / 20, 2.3) * (BOSS_HP[type] || 1) * this.diff.hpX * (this.mods.has('tough') ? 1.5 : 1);
-    else if (def.hp > 1) hp = def.hp * this.enemyHpScale(def);
-    if (flags.fortified) hp *= 2;
+    else if (def.hp > 1) hp = def.hp * (hpX = this.enemyHpScale(def));
+    if (flags.fortified) { hp *= 2; hpX *= 2; }
     let speed = def.speed * this.diff.speedX * endlessScale(this.wave).speed * (flags.swift ? 1.45 : 1) * (this.mods.has('fast') ? 1.25 : 1);
     const e = { id: nextId(), type, def, hp, maxHp: hp, d, pi, x: -100, y: -100, a: 0, r: def.r, baseSpeed: speed, curSpeed: speed,
       phase: !!flags.phase && !def.big, regen: !!flags.regen && !def.big, fortified: !!flags.fortified, swift: !!flags.swift,
       shiny: !def.big && !def.rare && this.rng() < 1 / 600, slowF: 0, slowT: 0, stunT: 0, dot: 0, dotT: 0, dotTick: 0, dotType: null, dotSrc: null,
       armor: def.armor || 0, brittle: false, shieldT: 0, half: false, phaseIdx: 0, aiT: 1 + this.rng() * 3, regenT: 0, origin: origin || type,
-      dead: false, hitT: 0, fly: !!def.fly, shield: 0, shieldMax: 0, jump: 0, wob: this.rng() * TAU, rank: rbe(type), pumpkin: this.season?.id === 'spooky' && this.rng() < 0.15, flags };
+      dead: false, hitT: 0, fly: !!def.fly, alt: def.fly ? def.alt || 40 : 0, shield: 0, shieldMax: 0, shieldCd: 0, shieldFx: 0, shieldBreakT: 0,
+      healing: false, blinkT: 0, blinkFx: 0, casts: 0, castT: 0, jump: 0, wob: this.rng() * TAU, rank: rbe(type), pumpkin: this.season?.id === 'spooky' && this.rng() < 0.15, flags };
+    if (def.big) e.big = true;
+    if (def.shield) e.shield = e.shieldMax = def.shield * hpX;
+    if (def.summon) e.aiT = def.summon.every * (0.5 + this.rng() * 0.5);
     if (def.boss) { e.boss = true; this.boss = e; this.emit('boss', e); this.shake = 14; this.flash = 0.5; }
+    if (e.fly) e.pi = pi % this.airLanes().length;
     this.pathOf(e).posAt(d, e);
     this.enemies.push(e); return e;
   }
@@ -55,6 +75,20 @@ export class EnemyManager {
         e.regenT += dt;
         if (e.regenT > 2.2) { e.regenT = 0; e.type = REGEN_PARENT[e.type]; e.def = ENEMIES[e.type]; e.hp = e.maxHp = e.def.hp; e.r = e.def.r; e.rank = rbe(e.type); e.baseSpeed = e.def.speed * this.diff.speedX * (e.swift ? 1.45 : 1); this.particles.burst(e.x, e.y, 5, { color: '#7CFC00', speed: 60 }); }
       }
+      // shield: recharges once the slime has gone SHIELD.delay seconds without taking any damage (burn/poison ticks count)
+      if (e.shieldFx > 0) e.shieldFx -= dt;
+      if (e.shieldBreakT > 0) e.shieldBreakT -= dt;
+      if (e.blinkFx > 0) e.blinkFx -= dt;
+      if (e.shieldMax > 0 && e.shield < e.shieldMax) {
+        if (e.shieldCd > 0) e.shieldCd -= dt;
+        else if (this.time - (e.lastHit || -9) > SHIELD.delay) e.shield = Math.min(e.shieldMax, e.shield + e.shieldMax * SHIELD.rate * dt);
+      }
+      // self-healing tanks: fast regrowth that burning or poison shuts off
+      if (e.def.heal) {
+        e.healing = e.dotT <= 0 && e.hp < e.maxHp;
+        if (e.healing) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.def.heal * dt);
+      }
+      if (e.blinkT > 0) e.blinkT -= dt;
       // movement
       let sp = e.baseSpeed * envSpeed;
       if (e.stunT > 0) sp = 0; else if (e.slowF > 0) sp *= 1 - e.slowF;
@@ -63,6 +97,7 @@ export class EnemyManager {
       if (e.jump > 0) e.jump -= dt;
       // AI behaviours
       if (e.def.ai || e.boss) this.enemyAI(e, dt);
+      if (e.def.summon) this.summonerAI(e, dt);
       if (e.d >= path.length) { this.leak(e); continue; }
       path.posAt(e.d, e);
     }
@@ -84,6 +119,24 @@ export class EnemyManager {
       for (const t of this.towers) if (dist2(t.x, t.y, e.x, e.y) < 115 ** 2) t.stun = 1.5;
     }
     if (e.boss) this.bossAI(e, dt);
+  }
+
+  /** Gravecallers: every few seconds raise small slimes on the road behind them (a limited number of times). */
+  summonerAI(e, dt) {
+    const sm = e.def.summon;
+    if (e.castT > 0) e.castT -= dt;
+    if (e.casts >= sm.max || e.stunT > 0) return; // a stunned caller cannot cast — the timer waits
+    e.aiT -= dt;
+    if (e.aiT > 0) return;
+    e.aiT = sm.every; e.casts++; e.castT = 0.6;
+    const type = summonType(this.wave);
+    for (let i = 0; i < sm.n; i++) {
+      const c = this.spawnEnemy(type, e.pi, Math.max(0, e.d - 24 - i * 14), { phase: e.phase, swift: e.swift, summoned: true });
+      if (!c) break;
+      c.bornT = 0.45; // renderers grow the slime out of the ground over this long
+      this.fx.push({ type: 'spawn', x: c.x, y: c.y, color: '#8cff6b', r: c.r });
+    }
+    this.rings.push({ x: e.x, y: e.y, r: 5, max: 46, life: 0.45, color: '#8cff6b' });
   }
 
   bossAI(e, dt) {
@@ -119,6 +172,7 @@ export class EnemyManager {
     let loss = e.boss ? Math.ceil(25 + 200 * (e.hp / e.maxHp)) : Math.ceil(rbe(e.type) * (e.hp / e.maxHp * 0.5 + 0.5));
     if (e.boss) this.boss = null;
     this.lives -= loss; this.leakedThisGame += loss; this.shake = Math.max(this.shake, 6);
+    this.fx.push({ type: 'leak', x: e.x, y: e.y, n: loss, alt: e.alt });
     this.emit('leak', loss);
     if (this.lives <= 0) {
       if (this.G.revive && !this.reviveUsed) { this.reviveUsed = true; this.lives = this.G.revive; this.toast('🪶 Phoenix Feather! Revived!'); this.flash = 0.8; return; }
@@ -135,11 +189,41 @@ export class EnemyManager {
       this.grid[cy * COLS + cx].push(e);
     }
   }
-  /** The Path an enemy travels on. Always use this instead of indexing game.paths (flying lanes live elsewhere). */
-  pathOf(e) { return this.paths[e.pi]; }
+  /** Air lanes, one per road (same index), built on first use. Kept apart from `paths` so road logic (placement, traps, minions) never sees them. */
+  airLanes() { return this.airPaths || (this.airPaths = this.paths.map(airLane)); }
 
-  /** Shield hook: called by CombatSystem.hit with the final damage; returns the damage that reaches the enemy's HP. */
-  absorb(e, d /* , s, t */) { return d; }
+  /** The Path an enemy travels on. Always use this instead of indexing game.paths (flying lanes live elsewhere). */
+  pathOf(e) { return e.fly ? this.airLanes()[e.pi] : this.paths[e.pi]; }
+
+  /**
+   * Shield / blink hook: called by CombatSystem.hit with the final damage of one hit; returns what reaches HP.
+   * Burn and poison ticks go straight to damage() and so bypass shields by design.
+   */
+  absorb(e, d, s /* , t */) {
+    if (e.shield > 0) {
+      const x = s?.dtype === 'energy' ? SHIELD.energyX : 1, soak = Math.min(d, e.shield / x);
+      e.shield -= soak * x; e.shieldCd = SHIELD.delay; d -= soak;
+      if (e.shield <= 1e-6) {
+        e.shield = 0; e.shieldBreakT = 0.45;
+        this.fx.push({ type: 'shieldbreak', x: e.x, y: e.y, r: e.r + 6, alt: e.alt });
+      } else if (e.shieldFx <= 0.12) { // one ripple per slime per ~0.15 s however fast it is being hit
+        e.shieldFx = 0.28;
+        if (this.fx.length < 300) this.fx.push({ type: 'shieldhit', x: e.x, y: e.y, r: e.r + 6, alt: e.alt });
+      }
+    } else if (e.shieldMax > 0) e.shieldCd = SHIELD.delay;
+    const b = e.def.blink;
+    if (b && d > 0 && e.blinkT <= 0 && e.stunT <= 0 && d >= e.maxHp * b.frac && d < e.hp) this.blink(e, b);
+    return d;
+  }
+
+  /** Teleport forward along the path (never past the last stretch before the gate). */
+  blink(e, b) {
+    const path = this.pathOf(e), x = e.x, y = e.y, to = Math.min(e.d + b.dist, path.length - 30);
+    e.blinkT = b.cd;
+    if (to <= e.d) return;
+    e.d = to; path.posAt(e.d, e); e.blinkFx = 0.35;
+    this.fx.push({ type: 'teleport', x, y, x2: e.x, y2: e.y, color: e.def.color, r: e.r });
+  }
 
   /** Enemies whose body intersects circle (x,y,r). groundOnly skips flying enemies (traps, minions, ground pounds). */
   near(x, y, r, groundOnly = false) {

@@ -7,12 +7,13 @@
  * (callers show a placeholder until then).
  */
 import { GLTFLoader } from '../../../vendor/three/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '../../../vendor/three/meshopt_decoder.module.js';
 
 const BASE = (typeof window !== 'undefined' && window.__ASSET_BASE) || 'assets/';
 
 export class Assets {
   constructor() {
-    this.loader = new GLTFLoader();
+    this.loader = new GLTFLoader(); this.loader.setMeshoptDecoder(MeshoptDecoder); // release GLBs are meshopt-compressed (tools/optimize-models.mjs)
     this.cache = new Map();     // key -> THREE.Object3D (template) | null (missing)
     this.pending = new Map();   // key -> Promise
     this.known = null;          // Set of keys in the manifest (null until loaded)

@@ -12,6 +12,19 @@ export const TOWER_R = 20;        // footprint radius of a tower
 export const STEP = 1 / 60;       // fixed simulation step (seconds)
 export const MAX_ENEMIES = 1800;  // hard safety cap
 
+/** Per-step budget for one-shot visual events (game.fx). A 1,000-slime wave lands hundreds of hits per step;
+ *  the renderer only needs a readable sample. `step` is the overall cap; the rest are per-type caps. */
+export const FX_CAP = { step: 60, hit: 22, sampled: 10, death: 14, boom: 10, wave: 8, muzzle: 10 };
+/** Of the ordinary (non-crit, non-heavy) hits, 1 in HIT_SAMPLE is reported; 1 in DOT_SAMPLE for burn/poison ticks. */
+export const HIT_SAMPLE = 4;
+export const DOT_SAMPLE = 8;
+/** A hit counts as "heavy" (always reported, bigger number) at this share of a behemoth's max HP. */
+export const HEAVY_HIT = 0.02;
+/** Pull / knockback resistance. Flying slimes are only half-affected (contract §4.3). */
+export const PULL_RESIST = { boss: 0.1, big: 0.35, fly: 0.5 };
+/** Camera shake (0–16) for the big moments; ordinary hits never shake. */
+export const SHAKE = { heavyHit: 1.5, critBig: 3, rail: 2.5, implosion: 7, meteor: 11, orbital: 14, boss: 16 };
+
 /** Difficulty presets. hpX/speedX scale enemies, costX scales tower prices. */
 export const DIFFICULTIES = {
   easy:   { id: 'easy',   name: 'Sprout',  emoji: '🌱', cash: 850, lives: 200, costX: 0.85, endWave: 40,  hpX: 1.0,  speedX: 0.92, gems: 15, xp: 1.0 },

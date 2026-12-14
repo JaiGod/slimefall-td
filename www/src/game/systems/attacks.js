@@ -2,21 +2,64 @@
  * systems/attacks.js — tower attack logic and every attack carrier (projectiles, shells, traps, orbit blades, minions).
  * Mixed into Game.prototype by game.js, so `this` is always the Game instance.
  */
-import { W, H } from '../../config.js';
+import { W, H, PULL_RESIST, SHAKE } from '../../config.js';
 import { dist2, segDist2, TAU, clamp } from '../../util.js';
+import { EXECUTE } from './combat.js';
+
+const TMP = { x: 0, y: 0, a: 0 };      // scratch for Path.posAt
+const METEOR_DELAY = 0.9;              // seconds between the warning reticle and the impact
+const HEAT_KEEP = 0.4;                 // share of heat an Inferno Forge keeps when its beam has to move to a new target
+const HEAT_COOL = 1.5;                 // seconds for an idle forge to cool from full heat
+const SPLIT_SHARE = 0.6;               // power of a forge's second beam
+const POOL_TICK = 0.4, FIELD_TICK = 0.5;
+const MAX_POOLS = 6;
+
+/**
+ * Stat blocks for a tower's secondary effects, derived from its current stats `s`.
+ * Built on demand by AttackSystem.sub() and cached until the tower's stats change.
+ */
+const SUB = {
+  // arcane
+  echo: (s) => ({ ...s, dmg: s.dmg * s.echo, knock: s.knock * 0.5, echo: 0, shock: 0, cluster: 0, frag: 0 }),
+  shock: (s) => ({ dtype: s.dtype, stun: s.shock, knock: s.knock * 0.5 }),
+  meteor: (s) => ({ ...s, dmg: s.dmg * s.meteorMul, splash: s.meteorR, pierce: 200, knock: s.knock * 2, stun: 0.8, echo: 0, shock: 0, meteor: true }),
+  // nexus
+  fork: (s) => ({ ...s, dmg: s.dmg * 0.5 }),
+  field: (s) => ({ ...s, dmg: s.dmg * s.field, stun: 0, slow: 0.3, slowT: 0.8 }),
+  storm: (s) => ({ ...s, dmg: s.dmg * s.storm, splash: 46, stun: Math.max(s.stun || 0, 0.4) }),
+  tempest: (s) => ({ ...s, dmg: s.dmg * (s.ability?.mul || 4), splash: 56, stun: 0.5 }),
+  // inferno
+  pool: (s) => ({ ...s, dmg: s.dmg * 2 }),
+  // bastion: the shockwave is the slug's energy bleeding sideways — no crits of its own
+  impact: (s) => ({ ...s, dmg: s.dmg * s.impact, crit: 0 }),
+  // void
+  crush: (s) => ({ ...s }),
+  implode: (s) => ({ ...s, dmg: s.dmg * s.implode, stun: 0.3 }),
+};
 
 export class AttackSystem {
+  /** Cached derived stats for a tower's secondary effect (see SUB). `t.eff` is replaced on every refresh, which invalidates the cache. */
+  sub(t, key) {
+    if (t.subOf !== t.eff) { t.subOf = t.eff; t.subs = {}; }
+    return t.subs[key] || (t.subs[key] = SUB[key](t.eff));
+  }
+
   // ═════════════════════════ TOWERS ═════════════════════════
   updateTower(t, dt) {
     if (t.frenzyT > 0) { t.frenzyT -= dt; if (t.frenzyT <= 0) this.refreshTower(t); }
     for (const a of t.abilities) if (t.abilityCds[a.name] > 0) t.abilityCds[a.name] -= dt;
     if (t.recoil > 0) t.recoil -= dt * 4;
-    if (t.stun > 0) { t.stun -= dt; return; }
+    if (t.stun > 0) { t.stun -= dt; if (t.beamTo) { t.beamTo = null; t.lock = t.lock2 = null; } if (t.heat > 0) t.heat = Math.max(0, t.heat - dt); return; }
     const s = t.eff;
     // orbiting blades (Bladewheel, Arcane Orrery path 2)
     if (s.kind === 'orbit' || (s.orbit && s.blades)) this.updateOrbit(t, dt);
     if (s.kind === 'orbit' || s.kind === 'support' || s.kind === 'farm') return;
+    if (s.kind === 'siegebeam') { this.updateSiegeBeam(t, dt); return; }
+    if (s.field || s.storm || t.tempestT > 0) this.updateNexus(t, dt);
     t.cd -= dt;
+    // t.heat doubles as a "charge" read-out for the models: rails glow as the capacitors refill, the void core while a hole is open
+    if (s.rail) t.heat = t.cd > 0 ? 1 - Math.min(1, t.cd / s.rate) : 1;
+    else if (s.kind === 'vortex') t.heat = t.holes > 0 ? Math.min(1, t.heat + dt * 3) : Math.max(0, t.heat - dt * 1.5);
     if (t.cd > 0) return;
     switch (s.kind) {
       case 'proj': case 'beam': case 'mortar': {
@@ -25,6 +68,7 @@ export class AttackSystem {
         if (!target) { t.cd = 0.05; return; }
         t.angle = Math.atan2(target.y - t.y, target.x - t.x); t.recoil = 1;
         if (s.kind === 'proj') this.fireProj(t, target); else if (s.kind === 'beam') this.fireBeam(t, target); else this.fireMortar(t, target, list);
+        this.fxMuzzle(t);
         t.cd = s.rate; break;
       }
       case 'aoe': {
@@ -36,7 +80,8 @@ export class AttackSystem {
           t.angle = Math.atan2(tg.y - t.y, tg.x - t.x);
           targets = list.filter((e) => { let da = Math.atan2(e.y - t.y, e.x - t.x) - t.angle; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < 0.6; });
           for (let i = 0; i < 3; i++) this.particles.spawn(t.x, t.y, { a: t.angle + (this.rng() - 0.5) * 1.1, speed: s.range * 2.2, life: 0.4, color: i ? '#ffb347' : '#ff5722', size: 6, drag: 1 });
-        } else this.rings.push({ x: t.x, y: t.y, r: 8, max: s.range, life: 0.35, color: t.def.color });
+          this.fxMuzzle(t);
+        } else { this.rings.push({ x: t.x, y: t.y, r: 8, max: s.range, life: 0.35, color: t.def.color }); this.fxWave(t.x, t.y, s.range, t.def.color); }
         let n = 0;
         for (const e of targets) { if (n++ >= s.pierce) break; this.hit(e, s.dmg, s, t); }
         if (s.frag) this.frag(t, t.x, t.y, s.frag);
@@ -63,6 +108,21 @@ export class AttackSystem {
         if (t.minions < s.mMax) this.spawnMinion(t, { hp: s.mHp, dmg: s.mDmg, speed: s.mSpeed, r: s.mR, emoji: s.mEmoji || '🤖', boom: s.mBoom, chain: s.mChain });
         t.cd = s.rate; break;
       }
+      case 'vortex': {
+        if (t.holes >= (s.holes || 1)) { t.cd = 0.1; return; }
+        let list = this.near(t.x, t.y, s.range);
+        // a second singularity goes to slimes the first is not already holding
+        if (t.holes > 0) list = list.filter((e) => !this.heldBy(t, e));
+        const target = this.pickTarget(t, list);
+        if (!target) { t.cd = 0.1; return; }
+        // open it just ahead of the target so the slimes behind are dragged into the same spot
+        const path = this.pathOf(target);
+        path.posAt(Math.min(path.length, target.d + target.curSpeed * 0.25), TMP);
+        t.angle = Math.atan2(TMP.y - t.y, TMP.x - t.x); t.recoil = 1;
+        this.openHole(t, TMP.x, TMP.y, { r: s.holeR, pullR: s.pullR, pull: s.pull, life: s.holeLife, s: this.sub(t, 'crush'), blast: s.implode ? this.sub(t, 'implode') : null, execute: s.execute || 0 });
+        this.fxMuzzle(t);
+        t.cd = s.rate; break;
+      }
     }
   }
 
@@ -83,14 +143,27 @@ export class AttackSystem {
     const s = t.eff;
     const hits = [];
     if (s.line) {
-      const len = Math.min(s.range, 1600), ex = t.x + Math.cos(t.angle) * len, ey = t.y + Math.sin(t.angle) * len;
-      const list = (s.range > 2000 ? this.enemies : this.near(t.x, t.y, s.range)).filter((e) => !e.dead && segDist2(e.x, e.y, t.x, t.y, ex, ey) < (e.r + 7) ** 2);
+      const len = Math.min(s.range, 1600), ex = t.x + Math.cos(t.angle) * len, ey = t.y + Math.sin(t.angle) * len, w = s.lineW || 7;
+      const list = (s.range > 2000 ? this.enemies : this.near(t.x, t.y, s.range)).filter((e) => !e.dead && segDist2(e.x, e.y, t.x, t.y, ex, ey) < (e.r + w) ** 2);
       list.sort((a, b) => dist2(a.x, a.y, t.x, t.y) - dist2(b.x, b.y, t.x, t.y));
-      for (const e of list.slice(0, s.pierce)) { this.hit(e, s.dmg, s, t); hits.push(e); }
-      this.beams.push({ pts: [t.x, t.y, ex, ey], color: t.def.color, life: 0.12, w: 4 });
+      const n = Math.min(list.length, s.pierce);
+      for (let i = 0; i < n; i++) {
+        const e = list[i], hx = e.x, hy = e.y;
+        // Momentum Rails: the slug hits harder for every slime it has already gone through
+        const dmg = s.pierceRamp ? s.dmg * (1 + Math.min(s.pierceRampCap || 1, s.pierceRamp * i)) : s.dmg;
+        this.hit(e, dmg, s, t); hits.push(e);
+        if (s.impact && i < 8) this.railImpact(t, e, hx, hy, dmg);
+      }
+      if (s.rail) {
+        this.beams.push({ pts: [t.x, t.y, ex, ey], color: '#5fd7ff', life: 0.22, w: 6, kind: 'rail' });
+        this.bump(SHAKE.rail + t.vis * 0.3);
+      } else this.beams.push({ pts: [t.x, t.y, ex, ey], color: t.def.color, life: 0.12, w: 4, kind: 'laser' });
     } else {
+      const bolt = s.dtype === 'energy';
       this.hit(target, s.dmg, s, t); hits.push(target);
-      this.beams.push({ pts: s.sniper ? [target.x, target.y - 60, target.x, target.y] : [t.x, t.y, target.x, target.y], color: s.dtype === 'energy' ? '#fff59d' : t.def.color, life: 0.1, w: s.sniper ? 3 : 2.5, zig: s.dtype === 'energy' });
+      // `sky`: the strike comes down on the last point instead of travelling along the ground
+      if (s.sniper) this.beams.push({ pts: [target.x, target.y - 60, target.x, target.y], color: bolt ? '#fff59d' : t.def.color, life: 0.1, w: 3, zig: bolt, sky: true });
+      else this.beams.push({ pts: [t.x, t.y, target.x, target.y], color: bolt ? '#fff59d' : t.def.color, life: 0.1, w: s.fork ? 3.5 : 2.5, zig: bolt, kind: bolt ? 'arc' : 'laser' });
       if (s.sniper) this.particles.burst(target.x, target.y, 4, { color: '#fff', speed: 140, shape: 'spark', life: 0.2 });
     }
     // chain lightning
@@ -101,11 +174,36 @@ export class AttackSystem {
       for (const e of this.near(last.x, last.y, s.chainR || 80)) { if (chained.has(e.id) || e.dead) continue; const d = dist2(e.x, e.y, last.x, last.y); if (d < bd) { bd = d; best = e; } }
       if (!best) break;
       chained.add(best.id);
-      this.beams.push({ pts: [last.x, last.y, best.x, best.y], color: s.dtype === 'energy' ? '#fff59d' : t.def.color, life: 0.12, w: 2, zig: true });
+      this.beams.push({ pts: [last.x, last.y, best.x, best.y], color: s.dtype === 'energy' ? '#fff59d' : t.def.color, life: 0.12, w: 2, zig: true, kind: 'arc' });
       this.hit(best, s.dmg, s, t); last = best;
+      if (s.fork) hits.push(best);
+    }
+    // forked bolts (Tesla Nexus): every slime the main bolt struck throws side-arcs into neighbours the chain missed
+    if (s.fork) {
+      const fs = this.sub(t, 'fork'), R = (s.chainR || 80) * 0.85;
+      let left = 24; // hard cap per shot, however long the chain
+      for (let i = 0; i < hits.length && left > 0; i++) {
+        const h = hits[i]; let n = 0;
+        for (const e of this.near(h.x, h.y, R)) {
+          if (n >= s.fork || left <= 0) break;
+          if (chained.has(e.id) || e.dead) continue;
+          chained.add(e.id); n++; left--;
+          this.beams.push({ pts: [h.x, h.y, e.x, e.y], color: '#5fd7ff', life: 0.1, w: 1.5, zig: true, kind: 'arc' });
+          this.hit(e, fs.dmg, fs, t);
+        }
+      }
     }
     if (s.frag) this.frag(t, target.x, target.y, s.frag);
     if (s.dtype === 'energy') this.hooks.sfx?.('zap'); else this.hooks.sfx?.('shoot');
+  }
+
+  /** Impact Driver: the slug's passage bursts outward from each slime it pierces. */
+  railImpact(t, e, x, y, dmg) {
+    const s = t.eff, is = this.sub(t, 'impact');
+    let n = 0;
+    for (const o of this.near(x, y, s.impactR)) { if (o === e) continue; if (n++ >= 8) break; this.hit(o, dmg * s.impact, is, t); }
+    this.rings.push({ x, y, r: 4, max: s.impactR, life: 0.25, color: '#5fd7ff' });
+    this.fxWave(x, y, s.impactR, '#5fd7ff');
   }
 
   fireMortar(t, target, list) {
@@ -115,8 +213,23 @@ export class AttackSystem {
       const tg = s.random ? vis[Math.floor(this.rng() * vis.length)] : (i === 0 ? target : vis[Math.floor(this.rng() * vis.length)]);
       if (!tg) continue;
       const p = this.pathOf(tg).posAt(tg.d + tg.curSpeed * (s.delay || 0.5), {});
-      this.shells.push({ sx: t.x, sy: t.y, x: p.x + (this.rng() - 0.5) * 12, y: p.y + (this.rng() - 0.5) * 12, time: 0, delay: (s.delay || 0.5) + i * 0.06, s, t, star: s.random });
+      this.shells.push({ sx: t.x, sy: t.y, x: p.x + (this.rng() - 0.5) * 12, y: p.y + (this.rng() - 0.5) * 12, time: 0, delay: (s.delay || 0.5) + i * 0.06, s, t, star: s.random, color: t.def.color });
     }
+    // Cataclysm: every Nth shot of an Arcane Obliterator also calls a meteor onto where the target will be
+    if (s.meteorEvery && ++t.shots % s.meteorEvery === 0 && !target.dead) {
+      this.pathOf(target).posAt(target.d + target.curSpeed * METEOR_DELAY, TMP);
+      this.callMeteor(TMP.x, TMP.y, METEOR_DELAY, this.sub(t, 'meteor'), t);
+    }
+  }
+
+  /**
+   * A meteor: the renderer gets a `meteor` event now (warning reticle, then the fall) and the blast lands after `delay`.
+   * It rides the shell list so the Classic 2D renderer still shows a falling star; `meteor: true` tells the 3D layer
+   * the shell is already drawn by the event. `s.splash` is the blast radius.
+   */
+  callMeteor(x, y, delay, s, t, style) {
+    this.shells.push({ sx: x, sy: -40, x, y, time: 0, delay, s, t, star: true, meteor: true, color: t?.def.color });
+    this.fxPush({ type: 'meteor', x, y, r: s.splash, delay, dtype: s.dtype, color: t?.def.color, style }, true);
   }
 
   frag(t, x, y, n) {
@@ -132,8 +245,22 @@ export class AttackSystem {
     for (const e of this.near(x, y, r)) { if (n++ >= pierce) break; this.hit(e, s.dmg, s, t); }
     this.rings.push({ x, y, r: 4, max: r, life: 0.3, color: s.dtype === 'fire' ? '#ff7043' : s.dtype === 'magic' ? '#b39ddb' : '#ffcc80' });
     this.particles.burst(x, y, 8, { color: s.dtype === 'fire' ? '#ff7043' : '#ffcc80', speed: r * 3, life: 0.35, size: 5 });
-    this.shake = Math.max(this.shake, Math.min(5, r / 18));
+    if (s.meteor) { // meteors and orbital strikes are the biggest hits in the game and must feel like it
+      this.fxPush({ type: 'explosion', x, y, r, dtype: s.dtype, power: 2 }, true);
+      this.fxPush({ type: 'shockwave', x, y, r: r * 1.4, color: t?.def.color || '#ffb347' }, true);
+      this.bump(SHAKE.meteor); this.flash = Math.max(this.flash, 0.25);
+    } else {
+      this.fxBoom(x, y, r, s.dtype, clamp(r / 70, 0.3, 1.6));
+      this.bump(Math.min(5, r / 18));
+    }
     this.hooks.sfx?.('boom');
+    if (t && s.echo) this.delayed.push({ t: 0.32, fn: () => this.explode(x, y, r * 1.35, this.sub(t, 'echo'), t, pierce) });
+    if (t && s.shock) { // staggering shockwave: no damage, reaches past the blast
+      const R = r * 1.6, ss = this.sub(t, 'shock');
+      for (const e of this.near(x, y, R)) this.hit(e, 0, ss, t);
+      this.rings.push({ x, y, r: r * 0.5, max: R, life: 0.45, color: '#e3d4ff' });
+      this.fxWave(x, y, R, t.def.color);
+    }
     if (s.cluster) for (let i = 0; i < s.cluster; i++) {
       const a = this.rng() * TAU, d = r * (0.6 + this.rng() * 0.8);
       this.delayed.push({ t: 0.15 + this.rng() * 0.2, fn: () => this.explode(x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.55, { ...s, cluster: 0, frag: 0 }, t, 12) });
@@ -245,5 +372,244 @@ export class AttackSystem {
 
   updateDelayed(dt) {
     for (let i = this.delayed.length - 1; i >= 0; i--) { const d = this.delayed[i]; d.t -= dt; if (d.t <= 0) { this.delayed.splice(i, 1); d.fn(); } }
+    this.updateZones(dt); // zones tick once per step from here (game.step has no zone call of its own; updateZones guards against a second one)
+  }
+
+  // ═════════════════════════ TESLA NEXUS ═════════════════════════
+  /** Per-step upkeep for the Nexus extras: the standing static field, Storm Lord sky strikes and the Tempest ability. */
+  updateNexus(t, dt) {
+    const s = t.eff;
+    if (s.field) {
+      let z = t.fieldZone;
+      if (!z || z.dead) { z = t.fieldZone = { type: 'staticfield', x: t.x, y: t.y, r: 0, life: 1, max: 1, t, tick: FIELD_TICK, on: true, dead: false }; this.zones.push(z); }
+      z.r = s.range * s.fieldR;
+    }
+    if (s.storm) {
+      t.stormT = (t.stormT || 0) - dt;
+      if (t.stormT <= 0) {
+        const list = this.near(t.x, t.y, s.range), e = list.length ? list[Math.floor(this.rng() * list.length)] : null;
+        if (e && this.onScreen(e) && !(e.phase && !s.detect)) { this.skyStrike(e.x, e.y, this.sub(t, 'storm'), t); t.stormT = s.stormRate; }
+        else t.stormT = 0.15;
+      }
+    }
+    if (t.tempestT > 0) {
+      t.tempestT -= dt; t.tempestN = (t.tempestN || 0) - dt;
+      const gap = s.ability?.rate || 0.1;
+      while (t.tempestN <= 0) {
+        t.tempestN += gap;
+        const E = this.enemies, e = E.length ? E[Math.floor(this.rng() * E.length)] : null;
+        if (e && !e.dead && this.onScreen(e)) this.skyStrike(e.x, e.y, this.sub(t, 'tempest'), t);
+      }
+    }
+  }
+
+  /** A bolt from the sky: small blast with the given stats. */
+  skyStrike(x, y, s, t) {
+    let n = 0;
+    for (const e of this.near(x, y, s.splash)) { if (n++ >= 20) break; this.hit(e, s.dmg, s, t); }
+    this.beams.push({ pts: [x - 24, y - 340, x, y], color: '#fff27a', life: 0.16, w: 5, zig: true, kind: 'arc', sky: true });
+    this.rings.push({ x, y, r: 4, max: s.splash, life: 0.25, color: '#fff27a' });
+    this.fxBoom(x, y, s.splash, 'energy', 0.6);
+    this.hooks.sfx?.('zap');
+  }
+
+  // ═════════════════════════ INFERNO FORGE (sustained beam) ═════════════════════════
+  lockValid(t, e, range) {
+    return !e.dead && (!e.phase || t.eff.detect) && this.onScreen(e) && dist2(t.x, t.y, e.x, e.y) <= (range + e.r) ** 2;
+  }
+
+  /** The second stream takes the toughest slime in range that the main beam is not already on. */
+  pickSecond(t, main, range) {
+    let best = null, bv = -1;
+    for (const e of this.near(t.x, t.y, range)) {
+      if (e === main || !this.lockValid(t, e, range)) continue;
+      const v = e.rank * 1000 + e.hp; if (v > bv) { bv = v; best = e; }
+    }
+    return best;
+  }
+
+  /**
+   * Inferno Forge: holds a beam on one target. Heat (0..1) builds while the lock holds and multiplies damage by
+   * up to 1 + ramp; losing the target (it died or left range) throws most of the heat away, which is why the
+   * forge melts behemoths and bosses but is outnumbered by swarms.
+   */
+  updateSiegeBeam(t, dt) {
+    const s = t.eff, melt = t.meltT > 0;
+    if (melt) t.meltT -= dt;
+    t.seekT = (t.seekT || 0) - dt;
+    let tg = t.lock, sought = false;
+    if (tg && !this.lockValid(t, tg, s.range)) tg = null;
+    if (!tg && t.seekT <= 0) { // looking for a target is throttled like every other tower's idle scan
+      t.seekT = 0.05; sought = true;
+      tg = this.pickTarget(t, this.near(t.x, t.y, s.range));
+      if (tg) { if (t.lock) t.heat *= HEAT_KEEP; else this.hooks.sfx?.('shoot'); this.fxMuzzle(t); }
+    }
+    if (!tg) {
+      t.beamTo = null;
+      if (sought) t.lock = t.lock2 = null;
+      // heat only bleeds away once there is truly nothing left to burn
+      if (!t.lock) t.heat = melt ? 1 : Math.max(0, t.heat - dt / HEAT_COOL);
+      return;
+    }
+    t.lock = tg;
+    t.angle = Math.atan2(tg.y - t.y, tg.x - t.x);
+    t.heat = melt ? 1 : Math.min(1, t.heat + dt / Math.max(0.5, s.rampT));
+    // second stream
+    let tg2 = null;
+    if ((s.beams || 1) > 1) {
+      tg2 = t.lock2;
+      if (tg2 && (tg2 === tg || !this.lockValid(t, tg2, s.range))) tg2 = null;
+      if (!tg2 && t.seekT <= 0) { t.seekT = 0.05; tg2 = this.pickSecond(t, tg, s.range); }
+      t.lock2 = tg2;
+    }
+    // beam end points for the renderer (objects are reused; the array length is the number of live beams)
+    const L = s.range * 1.5, ca = Math.cos(t.angle), sa = Math.sin(t.angle), lx = t.x + ca * L, ly = t.y + sa * L;
+    const B = t.beamBuf || (t.beamBuf = [[{ x: 0, y: 0, id: 0, lance: false }], [{ x: 0, y: 0, id: 0, lance: false }, { x: 0, y: 0, id: 0, lance: false }]]);
+    const pts = B[tg2 ? 1 : 0], p0 = pts[0];
+    p0.id = tg.id; p0.lance = !!s.lance;
+    if (s.lance) { p0.x = lx; p0.y = ly; } else { p0.x = tg.x; p0.y = tg.y; }
+    if (tg2) { B[1][1].x = tg2.x; B[1][1].y = tg2.y; B[1][1].id = tg2.id; }
+    t.beamTo = pts;
+    // damage ticks
+    t.cd -= dt;
+    if (t.cd > 0) return;
+    t.cd = s.rate;
+    const d = s.dmg * (1 + s.ramp * t.heat) * (melt ? s.ability?.mul || 2 : 1);
+    const tx = tg.x, ty = tg.y, grounded = !tg.fly;
+    this.hit(tg, d, s, t);
+    if (tg2) this.hit(tg2, d * SPLIT_SHARE, s, t);
+    if (s.lance) { // Solar Lance: everything else standing in the line burns too
+      let n = 0;
+      for (const e of this.near(t.x, t.y, L)) {
+        if (e === tg || e === tg2 || segDist2(e.x, e.y, t.x, t.y, lx, ly) >= (e.r + 9) ** 2) continue;
+        if (n++ >= 40) break;
+        this.hit(e, d * s.lance, s, t);
+      }
+    }
+    if (s.pool) {
+      t.poolT = (t.poolT || 0) - s.rate;
+      if (t.poolT <= 0 && grounded) { this.dropPool(t, tx, ty); t.poolT = melt ? s.pool * 0.4 : s.pool; }
+    }
+    // sparks at the contact point (this is all the Classic 2D renderer shows of the beam)
+    this.particles.spawn(tx, ty, { a: t.angle + Math.PI + (t.heat - 0.5), speed: 90 + 120 * t.heat, life: 0.25, color: t.heat > 0.7 ? '#fff1c1' : '#ff6a1f', size: 3 + 3 * t.heat, drag: 2 });
+  }
+
+  /** Slag Tap: a molten pool on the road. A pool poured on top of a live one just reheats it. */
+  dropPool(t, x, y) {
+    const s = t.eff;
+    for (const z of this.zones) if (z.type === 'firepool' && z.t === t && dist2(z.x, z.y, x, y) < (s.poolR * 0.7) ** 2) { z.life = z.max; return; }
+    if (t.pools >= MAX_POOLS) return;
+    this.zones.push({ type: 'firepool', x, y, r: s.poolR, life: s.poolLife, max: s.poolLife, t, s: this.sub(t, 'pool'), tick: POOL_TICK, dead: false });
+    t.pools++;
+    this.rings.push({ x, y, r: 4, max: s.poolR, life: 0.3, color: '#ff6a1f' });
+  }
+
+  // ═════════════════════════ VOID ANNIHILATOR (singularities) ═════════════════════════
+  /** Is this slime inside the pull of a singularity this tower already has open? */
+  heldBy(t, e) {
+    for (const z of this.zones) if (z.type === 'blackhole' && z.t === t && dist2(z.x, z.y, e.x, e.y) < z.pullR * z.pullR) return true;
+    return false;
+  }
+
+  /**
+   * Open a singularity. o: { r (crush core), pullR, pull (px/s), life, s (crush stats), blast (implosion stats or null),
+   * execute (HP share, 0 = off), big (ability-sized: does not use one of the tower's hole slots, grips bosses harder) }
+   */
+  openHole(t, x, y, o) {
+    const z = { type: 'blackhole', x, y, r: o.r, pullR: o.pullR, pull: o.pull, life: o.life, max: o.life, t, s: o.s, blast: o.blast || null, execute: o.execute || 0,
+      big: !!o.big, tick: 0.15, pd: new Map(), dead: false };
+    this.zones.push(z);
+    if (!z.big) t.holes++;
+    this.beams.push({ pts: [t.x, t.y, x, y], color: t.def.color, life: 0.25, w: 3, kind: 'void' });
+    this.rings.push({ x, y, r: o.pullR, max: o.r * 0.4, life: 0.5, color: t.def.color }); // closes inward
+    this.hooks.sfx?.('shoot');
+    return z;
+  }
+
+  /** Distance along `path` of its point nearest the hole, or -1 when that road does not pass through the pull radius. */
+  holeD(z, path) {
+    let d = z.pd.get(path);
+    if (d !== undefined) return d;
+    d = -1;
+    let best = z.pullR * z.pullR;
+    for (const p of path.samples || []) { const q = dist2(p.x, p.y, z.x, z.y); if (q < best) { best = q; d = p.d; } }
+    z.pd.set(path, d);
+    return d;
+  }
+
+  updateHole(z, dt) {
+    z.life -= dt;
+    const list = this.near(z.x, z.y, z.pullR);
+    // pull: slimes are dragged along their own road towards the point nearest the hole. Slimes that have not reached
+    // it yet are only helped along at half strength, so a well never works as a shortcut.
+    for (const e of list) {
+      const hd = this.holeD(z, this.pathOf(e));
+      if (hd < 0) continue;
+      const diff = hd - e.d;
+      if (diff > z.pullR * 1.5 || diff < -z.pullR * 1.5) continue; // a later bend of the same road passing nearby
+      const res = (e.boss ? PULL_RESIST.boss * (z.big ? 2.5 : 1) : e.big ? PULL_RESIST.big : 1) * (e.fly ? PULL_RESIST.fly : 1);
+      const k = z.pull * dt * res * (0.45 + 0.55 * Math.max(0, 1 - Math.sqrt(dist2(e.x, e.y, z.x, z.y)) / z.pullR));
+      if (diff > 0) e.d += Math.min(diff, k * 0.5); else e.d = Math.max(hd, e.d - k);
+    }
+    // crush
+    z.tick -= dt;
+    if (z.tick <= 0) {
+      z.tick = z.s.crushRate || 0.25;
+      let n = 0;
+      for (const e of list) {
+        if (e.dead || dist2(e.x, e.y, z.x, z.y) > (z.r + e.r) ** 2) continue;
+        if (n++ >= z.s.pierce) break;
+        const landed = this.hit(e, z.s.dmg, z.s, z.t);
+        // Event Horizon: a weakened slime that is not a boss (and has no shield left) is simply erased
+        if (landed && z.execute && !e.dead && !e.boss && e.maxHp > 1 && !(e.shield > 0) && e.hp <= e.maxHp * z.execute) this.damage(e, e.hp, z.t, z.s.dtype, EXECUTE);
+      }
+    }
+    if (z.life <= 0) this.collapseHole(z);
+  }
+
+  collapseHole(z) {
+    if (z.blast) {
+      const R = z.pullR * 0.85; let n = 0;
+      for (const e of this.near(z.x, z.y, R)) { if (n++ >= 80) break; this.hit(e, z.blast.dmg, z.blast, z.t); }
+      this.fxPush({ type: 'explosion', x: z.x, y: z.y, r: R, dtype: z.s.dtype, power: z.big ? 2 : 1.2, implode: true }, true);
+      this.fxPush({ type: 'shockwave', x: z.x, y: z.y, r: R * 1.2, color: z.t.def.color }, true);
+      this.rings.push({ x: z.x, y: z.y, r: 6, max: R, life: 0.35, color: z.t.def.color });
+      this.particles.burst(z.x, z.y, 14, { color: z.t.def.color, speed: R * 3, life: 0.4, size: 5 });
+      this.bump(z.big ? SHAKE.meteor : SHAKE.implosion); if (z.big) this.flash = Math.max(this.flash, 0.3);
+      this.hooks.sfx?.('boom');
+    } else this.fxWave(z.x, z.y, z.r, z.t.def.color);
+  }
+
+  // ═════════════════════════ ZONES ═════════════════════════
+  /** Persistent area effects: singularities, molten pools, static fields. Dead zones are dropped without a finisher. */
+  updateZones(dt) {
+    if (this._zoneAt === this.time) return; // already ticked this step
+    this._zoneAt = this.time;
+    const Z = this.zones;
+    for (let i = Z.length - 1; i >= 0; i--) {
+      const z = Z[i];
+      if (!z.dead) {
+        if (z.type === 'blackhole') this.updateHole(z, dt);
+        else if (z.type === 'firepool') {
+          z.life -= dt; z.tick -= dt;
+          if (z.tick <= 0) { z.tick = POOL_TICK; let n = 0; for (const e of this.near(z.x, z.y, z.r, true)) { if (n++ >= 30) break; this.hit(e, z.s.dmg, z.s, z.t); } }
+        } else if (z.type === 'staticfield') {
+          const t = z.t; z.on = !(t.stun > 0); z.life = z.max; // lives exactly as long as its spire
+          z.tick -= dt;
+          if (z.tick <= 0) { z.tick = FIELD_TICK; if (z.on) { const fs = this.sub(t, 'field'); let n = 0; for (const e of this.near(z.x, z.y, z.r)) { if (n++ >= 40) break; this.hit(e, fs.dmg, fs, t); } } }
+        } else z.life -= dt; // a type this system does not know: just age it
+      }
+      if (z.dead || z.life <= 0) {
+        if (z.type === 'blackhole' && !z.big && z.t.holes > 0) z.t.holes--;
+        else if (z.type === 'firepool' && z.t.pools > 0) z.t.pools--;
+        z.dead = true; Z.splice(i, 1);
+      }
+    }
+  }
+
+  /** Remove everything a tower left on the field (called when it is sold or fused). */
+  dropZones(t) {
+    for (const z of this.zones) if (z.t === t) z.dead = true;
+    t.beamTo = null; t.lock = t.lock2 = null; t.fieldZone = null;
   }
 }

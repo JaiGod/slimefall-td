@@ -9,6 +9,20 @@
  *  armor (flat reduction unless the hit has armor-pierce), big (behemoth),
  *  boss (has phases), ai (special behaviour), cash (bonus on destroy)
  *
+ * Specialist slimes — each one asks the player for a different answer — are described by data
+ * that systems/enemies.js interprets (no per-type code there):
+ *  fly + alt     flies a straight air lane from spawn to exit at `alt` px above the ground; traps and
+ *                minions cannot reach it. A flyer's children must be flyers too (they inherit its lane).
+ *  shield        energy shield in front of HP (scaled like HP). Recharges after SHIELD.delay seconds
+ *                without taking damage; energy hits drain it twice as fast; burn/poison tick straight through.
+ *  heal          fraction of max HP regrown per second — suspended while burning or poisoned.
+ *  summon        { every, n, max }: raises `n` small slimes behind itself every `every` seconds, `max` times.
+ *  blink         { frac, dist, cd }: a single hit worth ≥ `frac` of max HP makes it teleport `dist` px
+ *                forward (cooldown `cd`). Stunned or frozen slimes cannot blink.
+ *  squad         how waves.js fields the type: { cost (wave budget per head), gap:[min,max] s, max, intro (count on its unlock wave) }.
+ *                A specialist's `cash` bounty makes up for the pops its squad displaces (cost − RBE), so income per wave is unchanged.
+ *  tip           one line for the Almanac / wave preview: how to counter it.
+ *
  * Damage types: sharp, blast, fire, ice, energy, magic, poison, nature
  */
 
@@ -29,6 +43,29 @@ export const ENEMIES = {
   disruptor:{ name: 'Disruptor', hp: 40, speed: 50,  r: 16, color: '#ff4d6d', children: ['shell', 'shell'], ai: 'emp' },
   golden:   { name: 'Golden Slime', hp: 25, speed: 150, r: 12, color: '#ffcc00', children: [], noLeak: true, cash: 350, rare: true },
   duck:     { name: 'Rubber Duck', hp: 1, speed: 90, r: 12, color: '#ffe14d', children: [], cash: 1, secret: true },
+
+  // ---- Specialists (fielded in squads by waves.js; see header) -----------
+  dart:     { name: 'Dartling',  hp: 1,   speed: 215, r: 8,  color: '#ff5533', children: [], cash: 3,
+              squad: { cost: 3, gap: [0.2, 0.35], max: 70, intro: 6 },
+              tip: 'Far faster than anything else, but a single hit pops it. Slow it, or cover the road with long range and traps.' },
+  wisp:     { name: 'Wisp',      hp: 4,   speed: 72,  r: 10, color: '#cdb4ff', children: [], fly: true, alt: 40, cash: 6,
+              squad: { cost: 9, gap: [0.5, 1.0], max: 60, intro: 5 },
+              tip: 'Flies straight from the gate to your base, ignoring the road. Traps and minions cannot reach it — keep towers under its lane.' },
+  aegis:    { name: 'Aegis',     hp: 12,  speed: 58,  r: 14, color: '#2a9db8', children: ['jelly', 'jelly'], shield: 26, cash: 30,
+              squad: { cost: 52, gap: [1.0, 1.8], max: 30, intro: 3 },
+              tip: 'An energy shield soaks hits and recharges after 3 s of peace. Energy damage breaks it twice as fast; burn and poison seep through.' },
+  mossback: { name: 'Mossback',  hp: 90,  speed: 44,  r: 17, color: '#6f9a3c', children: ['glob', 'glob', 'glob'], heal: 0.06, cash: 50,
+              squad: { cost: 150, gap: [2.2, 3.4], max: 16, intro: 1 },
+              tip: 'Regrows its health quickly whenever it is not burning or poisoned. Set it alight or poison it — or focus it down in one burst.' },
+  blink:    { name: 'Flicker',   hp: 30,  speed: 80,  r: 12, color: '#e04dff', children: ['jelly', 'jelly'], blink: { frac: 0.15, dist: 110, cd: 3 }, cash: 12,
+              squad: { cost: 50, gap: [0.9, 1.6], max: 30, intro: 3 },
+              tip: 'A heavy hit makes it blink forward. Wear it down with rapid small hits, or stun or freeze it first — it cannot blink while held.' },
+  necro:    { name: 'Gravecaller', hp: 70, speed: 40,  r: 15, color: '#4b3a6b', children: ['glob', 'glob'], summon: { every: 4.5, n: 2, max: 7 }, cash: 35,
+              squad: { cost: 130, gap: [3.0, 4.5], max: 12, intro: 1 },
+              tip: 'Raises fresh slimes behind itself every few seconds. Target it first (Strong) — the longer it lives, the bigger the wave.' },
+  gasbag:   { name: 'Gasbag',    hp: 260, speed: 38,  r: 24, color: '#f08a6b', children: ['wisp', 'wisp', 'wisp', 'wisp'], fly: true, alt: 56, big: true, cash: 80,
+              squad: { cost: 360, gap: [3.5, 5], max: 8, intro: 1 },
+              tip: 'A flying behemoth: slow, tough, and it bursts into Wisps. Needs sustained anti-air — traps and minions cannot touch it.' },
 
   // ---- Behemoths --------------------------------------------------------
   titan:    { name: 'Gloop Titan',   hp: 220,  speed: 40, r: 30, color: '#5b8c5a', children: ['crystal', 'crystal', 'crystal', 'crystal'], big: true, cash: 40 },
@@ -63,4 +100,15 @@ export const UNLOCK_WAVE = {
   drip: 1, blob: 2, glob: 5, ooze: 9, jelly: 13, splitter: 18, frosty: 20, ember: 22,
   leaper: 24, shell: 26, healer: 28, prism: 30, crystal: 34, titan: 38, disruptor: 44,
   royal: 55, colossus: 76,
+  // specialists
+  dart: 12, wisp: 17, aegis: 23, mossback: 29, blink: 33, necro: 37, gasbag: 47,
 };
+
+/** Shield tuning shared by every shielded type. */
+export const SHIELD = { delay: 3, rate: 0.5, energyX: 2 };
+
+/** Specialist types in unlock order (waves.js fields these as squads instead of budget filler). */
+export const SPECIALISTS = Object.keys(ENEMIES).filter((t) => ENEMIES[t].squad).sort((a, b) => UNLOCK_WAVE[a] - UNLOCK_WAVE[b]);
+
+/** What a Gravecaller raises at a given wave (small layered slimes, tougher later). */
+export const summonType = (wave) => (wave < 45 ? 'blob' : wave < 65 ? 'glob' : wave < 85 ? 'ooze' : 'jelly');

@@ -32,10 +32,13 @@ export class UpgradeManager {
     if (!info || info.maxed || info.locked) return false;
     if (!this.spend(info.cost)) return false;
     t.tiers[p]++; t.spent += info.cost; this.session.upgrades++;
-    if (info.tier === 5) this.session.tier5++;
     this.computeBase(t); this.refreshAll();
+    // Mk V of a siege tower counts as a "tier 5" for quests and stats, like tier 5 of a roster path
+    if (info.tier === 5 || (t.def.levels && info.tier === info.path.ups.length)) this.session.tier5++;
     this.particles.burst(t.x, t.y, 24, { color: '#ffe066', speed: 160, life: 0.6, shape: 'square' });
     this.rings.push({ x: t.x, y: t.y, r: 10, max: 60, life: 0.4, color: '#ffe066' });
+    this.fxPush({ type: 'levelup', x: t.x, y: t.y, level: t.vis, color: t.def.color }, true);
+    if (t.vis === 5) this.shake = Math.max(this.shake, 4);
     return true;
   }
 
@@ -46,6 +49,7 @@ export class UpgradeManager {
     if (t.owner === 1) this.cash2 += v; else this.cash += v;
     this.towers = this.towers.filter((x) => x !== t);
     this.traps = this.traps.filter((x) => x.t !== t);
+    this.dropZones(t);
     this.particles.burst(t.x, t.y, 12, { color: '#ffd700', speed: 100 });
     this.refreshAll(); return true;
   }
@@ -64,12 +68,15 @@ export class UpgradeManager {
     const info = this.fusionFor(t); if (!info || !this.spend(info.cost)) return null;
     const { recipe: f, partner } = info;
     this.towers = this.towers.filter((x) => x !== t && x !== partner);
+    this.dropZones(t); this.dropZones(partner);
     const def = { id: 'fusion:' + f.id, name: f.name, emoji: f.emoji, color: f.color, kind: f.stats.kind, paths: [FUSION_PATH], desc: 'A fused tower of immense power.' };
     const nt = this.makeTower(def, (t.x + partner.x) / 2, (t.y + partner.y) / 2);
     nt.fusion = f; nt.spent = t.spent + partner.spent + info.cost; nt.pops = t.pops + partner.pops; this.computeBase(nt);
     this.towers.push(nt); this.session.fusions++;
     this.particles.burst(nt.x, nt.y, 60, { color: f.color, speed: 260, life: 0.9, shape: 'square' });
     this.shake = Math.max(this.shake, 8); this.flash = 0.4; this.refreshAll();
+    this.fxPush({ type: 'levelup', x: nt.x, y: nt.y, level: nt.vis, color: f.color }, true);
+    this.fxPush({ type: 'shockwave', x: nt.x, y: nt.y, r: 120, color: f.color }, true);
     return nt;
   }
 }

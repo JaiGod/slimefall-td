@@ -33,6 +33,7 @@ export class TowerManager {
     const t = this.makeTower(def, x, y); t.spent = cost;
     this.towers.push(t); this.session.towersPlaced++;
     this.particles.burst(x, y, 14, { color: def.color, speed: 120, life: 0.5 });
+    this.fxPush({ type: 'levelup', x, y, level: 1, color: def.color }, true); // a new tower gets the same flourish as an upgrade
     this.refreshAll(); return t;
   }
 
@@ -48,7 +49,9 @@ export class TowerManager {
 
   makeTower(def, x, y) {
     const t = { id: nextId(), def, x, y, tiers: [0, 0, 0], target: 0, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
-      frenzyT: 0, frenzyX: 1, abilityCds: {}, orbA: 0, orbHits: new Map(), minions: 0, traps: 0, recoil: 0, base: null, eff: null, buffs: {} };
+      frenzyT: 0, frenzyX: 1, abilityCds: {}, orbA: 0, orbHits: new Map(), minions: 0, traps: 0, recoil: 0, base: null, eff: null, buffs: {},
+      // siege state: sustained-fire intensity, sustained beam end points, shot counter, open singularities, molten pools, ability timers
+      heat: 0, beamTo: null, shots: 0, holes: 0, pools: 0, meltT: 0, tempestT: 0 };
     this.computeBase(t);
     t.pathSamples = [];
     for (let pi = 0; pi < this.paths.length; pi++) for (const s of this.paths[pi].samples) {
@@ -68,8 +71,9 @@ export class TowerManager {
       for (let i = 0; i < t.tiers[0]; i++) applyMods(s, FUSION_PATH.ups[i].mods);
     } else {
       const d = t.def; s = { ...DEFAULTS };
-      for (const k of Object.keys(d)) if (!['paths', 'name', 'emoji', 'desc', 'cat', 'id', 'cost', 'color'].includes(k)) s[k] = d[k];
-      for (let p = 0; p < 3; p++) for (let i = 0; i < t.tiers[p]; i++) applyMods(s, d.paths[p].ups[i].mods);
+      for (const k of Object.keys(d)) if (!['paths', 'name', 'emoji', 'desc', 'cat', 'id', 'cost', 'color', 'levels'].includes(k)) s[k] = d[k];
+      // siege towers have a single path, so walk the paths that exist rather than assuming three
+      for (let p = 0; p < d.paths.length; p++) for (let i = 0; i < Math.min(t.tiers[p], d.paths[p].ups.length); i++) applyMods(s, d.paths[p].ups[i].mods);
     }
     if (s.dtype === 'sharp') s.pierce += this.G.sharpPierce;
     t.base = s;
@@ -91,7 +95,7 @@ export class TowerManager {
     const rateBoost = 1 + this.G.rate + (Wx.rate || 0) + vet + (b.rate || 0) + (this.globalBuffT > 0 ? this.globalBuffX : 0);
     e.rate = s.rate / rateBoost * (t.frenzyT > 0 ? t.frenzyX : 1);
     e.range = s.range * Math.max(0.5, 1 + this.G.range + (Wx.range || 0) + vet + (b.range || 0));
-    if (s.sniper) e.range = 9999;
+    if (s.sniper || s.global) e.range = 9999;
     e.dmg = s.dmg > 0 ? s.dmg + this.G.dmg + (b.dmg || 0) : s.dmg;
     if (s.mDmg) e.mDmg = s.mDmg + (b.dmg || 0);
     e.pierce = s.pierce + (b.pierce || 0);
@@ -132,6 +136,7 @@ export class TowerManager {
     while (t.level < 20 && t.xp >= heroXpFor(t.level)) {
       t.xp -= heroXpFor(t.level); t.level++;
       this.computeBase(t); this.particles.text(t.x, t.y - 30, `LEVEL ${t.level}!`, '#80deea', 16);
+      this.fxPush({ type: 'levelup', x: t.x, y: t.y, level: t.vis, color: t.def.color }, true);
       this.particles.burst(t.x, t.y, 20, { color: t.def.color, speed: 150 });
     }
   }

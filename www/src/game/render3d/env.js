@@ -26,6 +26,8 @@ import { fieldEnds } from './env/layout.js';
 import { paintGround } from './env/ground.js';
 import { buildTerrain, buildAprons, buildLiquid, buildBelow, buildBackdrop } from './env/terrain.js';
 import { cloudTexture, col } from './env/util.js';
+import { Scenery } from './env/props.js';
+import { Weather } from './env/weather.js';
 
 export class EnvLayer {
   constructor(ctx) {
@@ -65,7 +67,14 @@ export class EnvLayer {
     this.sunDir = new THREE.Vector3(...env.sun.dir).normalize(); this.fitSun();
     if (!low) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 1.1; }
     this.root.add(hemi, sun, sun.target);
+    this.sun0 = sun.color.clone(); this.cool = col('#9fb4d8'); this.warm = col('#ffb070'); this.fogTint = col(env.dark ? '#3a3e52' : '#c9ced8');
     this.bakeSky();
+
+    // ── scenery, set pieces, air ──
+    this.scenery = new Scenery({ ctx, env, root: this.root, ends, heightAt: terr.heightAt, seed, haze: terr.haze });
+    this.weather = new Weather({ ctx, env, root: this.root, noiseTex });
+    this.flashT = 3; this.flash = 0;
+    if (game.weather in share.wx) share.wx[game.weather] = 1;      // a game resumed mid-storm starts in the storm, not fading into it
   }
 
   /** Aim the sun and wrap its shadow frustum tightly around the field (tight = crisp tower and slime shadows). */
@@ -94,11 +103,29 @@ export class EnvLayer {
   }
 
   update(dt) {
-    const t = this.ctx.time;
-    for (const u of this.anim) u.uTime.value = t;
+    const { ctx, env } = this, g = ctx.game, t = ctx.time, real = ctx.dtReal || 0, wx = ctx.env.wx, w = g.weather;
+    // ease the weather blend so a change of weather rolls in over a few seconds instead of snapping
+    const k = Math.min(1, real * 0.45);
+    wx.rain += ((w === 'rain' ? 1 : 0) - wx.rain) * k; wx.storm += ((w === 'storm' ? 1 : 0) - wx.storm) * k; wx.snow += ((w === 'snow' ? 1 : 0) - wx.snow) * k;
+    wx.fog += ((w === 'fog' ? 1 : 0) - wx.fog) * k; wx.heat += ((w === 'heat' ? 1 : 0) - wx.heat) * k;
+    // storm: sheet lightning somewhere beyond the hills lifts the fill light for a few frames (bolts are the fx layer's)
+    if (wx.storm > 0.5) { this.flashT -= real; if (this.flashT <= 0) { this.flashT = 3 + Math.random() * 6; this.flash = 1; } }
+    this.flash = Math.max(0, this.flash - real * 5);
+    const flick = this.flash * (0.6 + 0.4 * Math.sin(t * 90));
+    const dim = 1 - 0.22 * wx.rain - 0.5 * wx.storm - 0.1 * wx.fog - 0.08 * wx.snow + 0.06 * wx.heat;
+    this.sun.intensity = env.sun.i * dim * (1 - 0.35 * wx.fog - 0.25 * wx.storm);
+    this.sun.color.copy(this.sun0).lerp(this.cool, 0.55 * Math.max(wx.rain, wx.storm, wx.snow * 0.5)).lerp(this.warm, 0.4 * wx.heat);
+    this.hemi.intensity = env.hemi.i * (1 - 0.1 * wx.rain - 0.22 * wx.storm + 0.12 * wx.fog) + flick * 1.6;
+    this.haze.copy(this.haze0).lerp(this.fogTint, 0.5 * wx.fog).multiplyScalar(dim + flick * 0.5);
+    if (this.glow0) this.groundMat.emissiveIntensity = this.glow0 * (0.86 + 0.14 * Math.sin(t * 1.7));
+    for (const u of this.anim) { u.uTime.value = t; u.uDim.value = dim; }
+    const gr = ctx.env.grade; gr.dim = dim; gr.heat = wx.heat;
+    this.scenery.update(t, 0.6 + 0.5 * wx.rain + 1.3 * wx.storm + 0.3 * wx.snow);
+    this.weather.update(real, t, wx, w);
   }
 
   dispose() {
+    this.scenery.dispose();
     this.ctx.scene.remove(this.root);
     this.root.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); });
     for (const t of this.owned) t.dispose();

@@ -10,11 +10,11 @@ import { FUSION_MAP, FUSION_PATH } from './common.js';
 export class CheckpointSystem {
   // ═════════════════════════ SAVE / LOAD (checkpoint) ═════════════════════════
   serialize() {
-    return { cfg: this.cfg, wave: this.wave, cash: this.cash, cash2: this.cash2, lives: this.lives, weather: this.weather, reviveUsed: this.reviveUsed,
+    return { cfg: this.cfg, wave: this.wave, cash: this.cash, cash2: this.cash2, lives: this.lives, weather: this.weather, reviveUsed: this.reviveUsed, perfectStreak: this.perfectStreak || 0,
       towers: this.towers.map((t) => ({ id: t.def.id, x: t.x, y: t.y, tiers: t.tiers, target: t.target, pops: t.pops, stars: t.stars, spent: t.spent, owner: t.owner, level: t.level, xp: t.xp, hero: t.hero?.id, fusion: t.fusion?.id })) };
   }
   restore(cp) {
-    this.wave = cp.wave; this.cash = cp.cash; this.cash2 = cp.cash2 || 0; this.lives = cp.lives; this.reviveUsed = cp.reviveUsed;
+    this.wave = cp.wave; this.cash = cp.cash; this.cash2 = cp.cash2 || 0; this.lives = cp.lives; this.reviveUsed = cp.reviveUsed; this.perfectStreak = cp.perfectStreak || 0;
     this.weather = cp.weather; this.W = WEATHER[this.weather].fx;
     for (const d of cp.towers) {
       let t;

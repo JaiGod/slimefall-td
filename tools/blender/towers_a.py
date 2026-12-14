@@ -162,6 +162,12 @@ def along_x(profile, material, **kw):
     return lathe(profile, material, rot=(0, PI / 2, 0), **kw)
 
 
+def rz(points, a):
+    """Rotate points about Z by a radians (build radial parts without a group per part, so they merge)."""
+    c, n = math.cos(a), math.sin(a)
+    return [(x * c - y * n, x * n + y * c, z) for x, y, z in points]
+
+
 def finish(m, out):
     """Bake the transform of every static mesh into its vertices, then export. sfkit joins static siblings into the
     first one's local frame; if that frame is tilted the runtime's bounding box (level badge height, fallback muzzle)
@@ -306,7 +312,7 @@ def build_thorn():
                 band(0.06, -0.04, 0.08, 'iron', t=0.02, segs=6, parent=h, loc=(ca * (R + 0.03), sa * (R + 0.03), 0), rot=aim((ca, sa, 0.12)))
             else:                                              # forged sickle blade, swept back against the spin
                 ribbon([(R - 0.02, 0, 0), (R + 0.22, 0.05, 0.03), (R + 0.42, 0.2, 0.05), (R + 0.5, 0.42, 0.06)], [0.3, 0.32, 0.22, 0.0], 'silver', thick=0.06,
-                       parent=grp('b', h, rot=(0, 0, a)))
+                       parent=h) if False else ribbon(rz([(R - 0.02, 0, 0), (R + 0.22, 0.05, 0.03), (R + 0.42, 0.2, 0.05), (R + 0.5, 0.42, 0.06)], a), [0.3, 0.32, 0.22, 0.0], 'silver', thick=0.06, parent=h)
         return h
     hoop('hoop_darts', 1.08, 0.62, 8, 0.7, None, 3, 'bone')
     hoop('hoop_blades', 1.08, 0.62, 8, 1.1, 4, None, 'steel')
@@ -391,7 +397,7 @@ def build_beetle():
     for sd in (-1, 1):
         for x0, xk, xf in ((0.5, 0.62, 0.52), (0.05, 0.05, 0.05), (-0.4, -0.56, -0.5)):
             hz = 0.34 + x0 * 0.22
-            tube([(x0, sd * 0.3, hz), (xk, sd * 0.66, hz + 0.16), (xf, sd * 0.6, 0.03)], 0.055, 'dark_steel', parent=legs, sides=5, r_end=0.03)
+            tube([(x0, sd * 0.3, hz), (xk, sd * 0.66, hz + 0.16), (xf, sd * 0.6, 0.03)], 0.07, 'dark_steel', parent=legs, sides=5, r_end=0.03)
 
     # harness + mast: how the launcher is carried
     for x in (-0.02, -0.5):
@@ -412,7 +418,7 @@ def build_beetle():
         scallop(parent, R * 0.48, hub)
         for i in range(3):
             a = i / 3 * TAU
-            ribbon([(R * 0.3, 0, 0), (R * 0.62, R * 0.06, 0), (R * 0.9, R * 0.26, 0), (R, R * 0.56, 0)], [R * 0.36, R * 0.42, R * 0.3, 0.0], blade, thick=0.06, parent=grp('gb', parent, rot=(0, 0, a)))
+            ribbon(rz([(R * 0.3, 0, 0), (R * 0.62, R * 0.06, 0), (R * 0.9, R * 0.26, 0), (R, R * 0.56, 0)], a), [R * 0.36, R * 0.42, R * 0.3, 0.0], blade, thick=0.06, parent=parent)
 
     arm = grp('arm', bug, loc=(-0.26, 0, 0.92), recoil=-0.3)    # throwing arm: kicks forward on release
     tip = (0.72, 0, 0.36)
@@ -441,9 +447,9 @@ def build_beetle():
 
     queen = G('queen', bug, 5)                                  # L5: opened wing-cases, wings, crown
     for sd in (-1, 1):
-        hinge = grp('hinge', queen, loc=(0.36, sd * 0.06, 0.05), rot=(sd * rad(-22), rad(-16), sd * rad(40)))
-        shell_half(0.68, 0.52, 0.42, 'shell_blue', side=sd, parent=hinge, loc=(-0.61, -sd * 0.06, -0.05))
-        ribbon([(0.3, sd * 0.2, 0.2), (-0.2, sd * 0.7, 0.34), (-0.75, sd * 1.0, 0.3), (-1.15, sd * 1.0, 0.16)], [0.2, 0.5, 0.46, 0.0], 'glass', thick=0.02, parent=queen)
+        hinge = grp('hinge', queen, loc=(0.38, 0, 0.05), rot=(0, rad(16), -sd * rad(36)))                    # cases swing out and up from the shoulder
+        shell_half(0.68, 0.52, 0.42, 'shell_blue', side=sd, parent=hinge, loc=(-0.63, 0, -0.05))
+        ribbon([(0.2, sd * 0.1, 0.24), (-0.3, sd * 0.22, 0.32), (-0.8, sd * 0.3, 0.3), (-1.2, sd * 0.26, 0.22)], [0.14, 0.3, 0.26, 0.0], 'ice', thick=0.02, parent=queen)
     tube(horn[1:], 0.1, 'gold', parent=queen, sides=6, r_end=0.07)
     for sd in (-1, 1): spike(0.065, 0.3, 'gold', (-0.2, sd * 0.6, 1), segs=5, parent=queen, loc=(1.22, sd * 0.1, 0.6))
     band(0.15, 0.0, 0.07, 'gold', t=0.02, segs=8, parent=queen, loc=(0.82, 0, 0.12))
@@ -618,8 +624,457 @@ def build_sap():
     return finish(m, OUT_T)
 
 
+# ───────────────────────── ELEMENTAL: carved rune-stone and crystal ─────────────────────────
+def rune_eye(parent, loc, face, w=0.2, h=0.07, material='glow_electric', **tags):
+    """Glowing slot cut into a stone face (totem eyes, rune strips). face = outward normal 'x', '-x', 'y' or '-y'."""
+    size = (0.04, w, h) if 'x' in face else (w, 0.04, h)
+    return box(size, material, bevel=0, parent=parent, loc=loc, **tags)
+
+
+def build_frost():
+    """Frost Fern — a fern of living ice rooted in a hexagonal rune-stone trough (accent: pale ice blue).
+
+    It never aims: the crystal heart at the centre of the rosette beats, and each beat sends a freezing pulse along
+    the fronds. From above it is a six-pointed ice rosette — the only star-shaped plan in the set.
+      L1  six arching fronds round a small heart crystal.
+      L2  "Chill Air / Wider Chill": a second, taller whorl of snow-white fronds; snow settles on the trough.
+      L3  "Ice Shards": the heart grows; six jagged shards break through at the corners of the trough.
+      L4  "Glacial Spire": the heart becomes a tall spire ringed by three hovering splinters.
+      L5  "Absolute Zero / Winter Monarch": a turning snowflake halo and a crown of shards above the spire.
+    """
+    m = Model('frost'); B = m.base
+    prism(6, 0.92, 0.2, 'stone_dark', r_top=0.88, bevel=0.03, parent=B)
+    prism(6, 0.8, 0.22, 'stone', r_top=0.72, bevel=0.04, parent=B, loc=(0, 0, 0.2), rot=(0, 0, TAU / 12))
+    lathe([(0.6, 0.4), (0.3, 0.46), (0, 0.47)], 'snow', segs=6, parent=B)
+    for i in range(6):
+        a = i / 6 * TAU + TAU / 12
+        rune_eye(B, (math.cos(a) * 0.9 * 0.87, math.sin(a) * 0.9 * 0.87, 0.1), 'x', w=0.3, h=0.06, material='crystal_ice').rotation_euler = (0, 0, a)
+
+    def frond(parent, a, pts, ws, material, cup=0.14):
+        ribbon(rz(pts, a), ws, material, thick=0.06, cup=cup, parent=parent)
+        ribbon(rz([pts[0], pts[1], pts[2]], a), 0.05, 'crystal_ice', thick=0.07, parent=parent)             # mid-rib
+    low = G('fronds', B)
+    for i in range(6): frond(low, i / 6 * TAU, [(0.1, 0, 0.42), (0.42, 0, 0.98), (0.8, 0, 1.2), (1.14, 0, 0.92)], [0.14, 0.4, 0.36, 0.0], 'ice')
+    high = G('fronds_high', B, 2)
+    for i in range(6): frond(high, (i + 0.5) / 6 * TAU, [(0.06, 0, 0.5), (0.26, 0, 1.2), (0.52, 0, 1.72), (0.8, 0, 1.78)], [0.12, 0.32, 0.28, 0.0], 'snow')
+    for i in range(6):
+        a = (i + 0.5) / 6 * TAU; rock(0.16, 'snow', seed=i, squash=0.4, parent=high, loc=(math.cos(a) * 0.76, math.sin(a) * 0.76, 0.42))
+    crystal(0.2, 1.2, 'crystal_ice', sides=6, parent=B, loc=(0, 0, 0.44), lv_max=2, glow=1.0, pulse=0.05, name='heart')
+    crystal(0.28, 1.9, 'crystal_ice', sides=6, parent=B, loc=(0, 0, 0.44), lv_min=3, lv_max=3, glow=1.0, pulse=0.04, name='heart_big')
+    sh = G('shards', B, 3)
+    for i in range(6):
+        a = i / 6 * TAU + TAU / 12; ca, sa = math.cos(a), math.sin(a)
+        crystal(0.15, 0.8, 'ice', sides=5, parent=sh, loc=(ca * 0.78, sa * 0.78, 0.2), rot=aim((ca * 0.45, sa * 0.45, 1)))
+        crystal(0.09, 0.46, 'snow', sides=4, parent=sh, loc=(math.cos(a + 0.3) * 0.84, math.sin(a + 0.3) * 0.84, 0.2), rot=aim((ca * 0.7, sa * 0.7, 1)))
+    crystal(0.32, 2.5, 'crystal_ice', sides=6, parent=B, loc=(0, 0, 0.44), lv_min=4, glow=1.0, pulse=0.03, waist=0.22, name='spire')
+    spl = grp('splinters', B, loc=(0, 0, 1.9), lv_min=4, spin=0.6, bob=0.06)
+    ring_of(3, 0.56, lambda i, a, x, y: crystal(0.1, 0.62, 'ice', sides=4, parent=spl, loc=(x, y, 0)))
+    halo = grp('snowflake', B, loc=(0, 0, 2.62), lv_min=5, spin=-0.9)
+    for i in range(6):
+        a = i / 6 * TAU
+        ribbon(rz([(0.38, 0, 0), (0.75, 0, 0), (1.05, 0, 0)], a), [0.1, 0.16, 0.0], 'snow', thick=0.05, parent=halo)
+        for sd in (-1, 1): ribbon(rz([(0.66, 0, 0), (0.86, sd * 0.2, 0)], a), [0.08, 0.0], 'snow', thick=0.04, parent=halo)
+    torus(0.38, 0.035, 'crystal_ice', parent=halo, segs=12, tube=4)
+    crown = grp('crown', B, loc=(0, 0, 3.12), lv_min=5, spin=1.4, bob=0.05)
+    ring_of(5, 0.3, lambda i, a, x, y: crystal(0.08, 0.42, 'crystal_ice', sides=4, parent=crown, loc=(x, y, 0), rot=aim((x * 0.5, y * 0.5, 1))))
+    grp('muzzle', B, loc=(0, 0, 1.3))
+    return finish(m, OUT_T)
+
+
+def build_ember():
+    """Ember Shrine — a fire altar: a bronze brazier on a square, stepped rune-stone plinth (accent: fire orange).
+
+    The brazier turns on its stone pedestal to pitch fireballs from its pouring lip. Square plan, dark stone, one
+    bright fire — it reads as a lit hearth from above.
+      L1  brazier of coals with a single tongue of flame.
+      L2  "Hotter Coals": a three-tongued blaze; two rune obelisks at the back corners channel heat into the altar.
+      L3  "Dragon Breath": a bronze dragon head is fitted over the pouring lip — the fireballs leave its jaws.
+      L4  "Inferno Shrine": four obelisks, each carrying its own flame; the blaze doubles in height.
+      L5  "Phoenix Altar": golden phoenix wings unfold from the brazier and a white-hot heart rides the flames.
+    """
+    m = Model('ember'); B = m.base
+    box((1.62, 1.62, 0.2), 'stone_dark', bevel=0.04, parent=B, loc=(0, 0, 0.1))
+    box((1.3, 1.3, 0.2), 'stone', bevel=0.04, parent=B, loc=(0, 0, 0.3))
+    for a in range(4):
+        ca, sa = round(math.cos(a * PI / 2)), round(math.sin(a * PI / 2))
+        rune_eye(B, (ca * 0.65, sa * 0.65, 0.3), 'x' if ca else 'y', w=0.5, h=0.06, material='glow_fire')
+    prism(8, 0.36, 0.5, 'stone_dark', r_top=0.28, bevel=0.03, parent=B, loc=(0, 0, 0.4))
+
+    def obelisk(parent, x, y, h, fire):
+        box((0.3, 0.3, h), 'stone_dark', bevel=0.035, taper=0.7, parent=parent, loc=(x, y, 0.4 + h / 2))
+        rune_eye(parent, (x, y - 0.13, 0.4 + h * 0.5), 'y', w=0.07, h=h * 0.5, material='glow_fire')
+        if fire:
+            lathe([(0.1, 0), (0.17, 0.05), (0.17, 0.1), (0.1, 0.12)], 'bronze', segs=6, parent=parent, loc=(x, y, 0.4 + h))
+            flame(0.11, 0.36, 'glow_fire', segs=5, parent=parent, loc=(x, y, 0.5 + h))
+    ob2 = G('obelisks', B, 2, 3)
+    for sx in (-1, 1): obelisk(ob2, sx * 0.64, 0.64, 0.9, False)
+    ob4 = G('obelisks4', B, 4)
+    for sx in (-1, 1):
+        for sy in (-1, 1): obelisk(ob4, sx * 0.64, sy * 0.64, 1.3 if sy > 0 else 0.8, True)
+
+    T = m.make_turret(0.9)
+    lobed([(0.2, 0), (0.3, 0.04), (0.56, 0.28), (0.62, 0.42), (0.56, 0.44), (0.4, 0.26), (0, 0.22)], 'bronze', lobes=8, depth=0.08, sub=2, parent=T, name='brazier')
+    plate([(-0.16, 0), (0.16, 0), (0.07, 0.3), (-0.07, 0.3)], 0.06, 'bronze', parent=T, loc=(0.5, 0, 0.38), rot=(0, rad(-20), -PI / 2))    # pouring lip
+    band(0.3, 0.02, 0.07, 'gold', t=0.03, segs=8, parent=T)
+    for i, (x, y, r) in enumerate(((0, 0, 0.2), (0.24, 0.1, 0.15), (-0.2, 0.18, 0.15), (-0.12, -0.24, 0.16), (0.2, -0.2, 0.13))):
+        rock(r, 'glow_fire' if i % 2 == 0 else 'basalt', seed=i + 3, squash=0.6, parent=T, loc=(x, y, 0.36))
+    flame(0.22, 0.9, 'crystal_amber', parent=T, loc=(0, 0, 0.38), lean=(-0.12, 0), lv_max=1, glow=0.8, pulse=0.07, name='flame1')
+    f2 = grp('blaze', T, loc=(0, 0, 0.38), lv_min=2, lv_max=3, pulse=0.06)
+    flame(0.26, 1.15, 'crystal_amber', parent=f2, lean=(-0.14, 0), glow=0.8)
+    flame(0.16, 0.7, 'glow_fire', parent=f2, loc=(0.2, 0.14, 0), lean=(0.05, 0.1), glow=0.8)
+    flame(0.16, 0.76, 'glow_fire', parent=f2, loc=(-0.1, -0.22, 0), lean=(-0.1, -0.08), glow=0.8)
+    f4 = grp('inferno', T, loc=(0, 0, 0.38), lv_min=4, pulse=0.05)
+    flame(0.34, 1.7, 'crystal_amber', parent=f4, lean=(-0.2, 0), glow=0.8)
+    flame(0.2, 1.1, 'glow_fire', parent=f4, loc=(0.22, 0.16, 0), lean=(0.06, 0.12), glow=0.8)
+    flame(0.2, 1.16, 'glow_fire', parent=f4, loc=(-0.14, -0.24, 0), lean=(-0.12, -0.1), glow=0.8)
+    flame(0.17, 0.9, 'crystal_amber', parent=f4, loc=(-0.26, 0.14, 0), lean=(-0.16, 0.1), glow=0.8)
+    dr = grp('dragon', T, loc=(0.6, 0, 0.42), rot=(0, rad(-12), 0), lv_min=3, recoil=0.12)       # L3+: dragon-head spout
+    box((0.5, 0.36, 0.2), 'bronze', bevel=0.04, taper=0.8, parent=dr, loc=(0.2, 0, 0.14))        # skull + upper jaw
+    box((0.3, 0.26, 0.14), 'bronze', bevel=0.03, taper=0.8, parent=dr, loc=(0.52, 0, 0.11))      # snout
+    box((0.5, 0.26, 0.08), 'bronze', bevel=0.02, parent=dr, loc=(0.32, 0, -0.08), rot=(0, rad(14), 0))   # lower jaw, open
+    for sd in (-1, 1):
+        tube([(0.02, sd * 0.14, 0.22), (-0.16, sd * 0.22, 0.4), (-0.3, sd * 0.2, 0.62)], 0.055, 'gold', parent=dr, sides=5, r_end=0.015)   # horns
+        sphere(0.05, 'glow_ember', parent=dr, loc=(0.24, sd * 0.17, 0.2), segs=5, rings=3)
+        for x in (0.42, 0.56): spike(0.03, 0.09, 'bone', (0, 0, -1), segs=4, parent=dr, loc=(x, sd * 0.09, 0.05))
+    sphere(0.11, 'glow_fire', parent=dr, loc=(0.4, 0, 0.0), segs=6, rings=4, glow=1.0, pulse=0.15, name='fireball')
+    ph = G('phoenix', T, 5)                                      # L5: phoenix wings + tail fan
+    for sd in (-1, 1):
+        for k, (ex, ez, L) in enumerate(((-0.1, 1.5, 1.0), (-0.3, 1.2, 1.0), (-0.5, 0.86, 0.92))):
+            ribbon([(-0.2, sd * 0.5, 0.4), (-0.3 + ex * 0.3, sd * (0.5 + L * 0.5), 0.4 + ez * 0.6), (ex - 0.3, sd * (0.5 + L * 0.82), 0.4 + ez)], [0.3, 0.34, 0.0],
+                   'gold' if k != 1 else 'crystal_amber', thick=0.05, side=(1, 0, 0.2), parent=ph)
+    sphere(0.2, 'glow_holy', parent=T, loc=(-0.06, 0, 1.3), segs=8, rings=6, lv_min=5, glow=1.0, bob=0.08, pulse=0.1, name='heart')
+    grp('muzzle', T, loc=(0.9, 0, 0.5))
+    return finish(m, OUT_T)
+
+
+def build_tesla():
+    """Tesla Totem — a carved storm totem wound with copper, crowned by a discharge horn (accent: electric yellow).
+
+    Stacked rune-stone heads with glowing eye-slots form the mast; a copper coil climbs it to a brass terminal.
+    Only the terminal turns: its forked horn points at the slime the first arc will hit. Tall and narrow, with a
+    cross-bar of wings from L3 — a cross from above.
+      L1  two-head totem, coil, ball terminal with a horn.
+      L2  "Higher Voltage": a capacitor ring under the terminal and four earthing stakes round the foot.
+      L3  "Ball Lightning / Arc Network": copper thunderbird wings spread across the totem.
+      L4  "Thunder Totem": a second, wider ring and a lightning rod doubling the height of the terminal.
+      L5  "Storm Sovereign": tilted rings orbit a blazing storm core above the rod.
+    """
+    m = Model('tesla'); B = m.base
+    stone_ring(0.78, 8, 'stone_dark', h=0.22, depth=0.3, parent=B, seed=8, alt='stone')
+    lathe([(0.66, 0), (0.66, 0.2), (0.5, 0.3), (0.44, 0.32)], 'stone', segs=8, parent=B)
+    for i, (w, h, mt) in enumerate(((0.74, 0.56, 'stone_dark'), (0.62, 0.52, 'stone'))):
+        z = 0.3 + (0 if i == 0 else 0.56)
+        box((w, w, h), mt, bevel=0.05, taper=0.86, parent=B, loc=(0, 0, z + h / 2))
+        box((w * 0.5, w + 0.06, 0.1), mt, bevel=0.02, parent=B, loc=(0, 0, z + h * 0.34))          # brow / beak ridge
+        box((w + 0.06, w * 0.5, 0.1), mt, bevel=0.02, parent=B, loc=(0, 0, z + h * 0.34))
+        for sd in (-1, 1):
+            for face, (fx, fy) in (('y', (0, -1)), ('x', (1, 0)), ('y', (0, 1)), ('x', (-1, 0))):
+                d = w * 0.47
+                loc = (fx * d + (sd * w * 0.2 if fy else 0), fy * d + (sd * w * 0.2 if fx else 0), z + h * 0.66)
+                rune_eye(B, loc, face, w=w * 0.22, h=0.1)
+    lathe([(0.26, 1.38), (0.2, 1.42), (0.17, 1.74), (0.24, 1.78)], 'stone_dark', segs=8, parent=B, name='neck')
+    tube(helix(0.25, 1.4, 1.76, 3.5, per=8), 0.04, 'copper', parent=B, sides=4)
+    tube(helix(0.5, 0.36, 1.38, 1.5, per=8, R1=0.3), 0.035, 'copper', parent=B, sides=4)
+    st = G('stakes', B, 2)
+    for i in range(4):
+        a = i / 4 * TAU + TAU / 8; x, y = math.cos(a) * 0.8, math.sin(a) * 0.8
+        tube([(x, y, 0.1), (x, y, 0.75)], 0.035, 'iron', parent=st, sides=5)
+        lathe([(0.05, 0), (0.09, 0.04), (0.09, 0.1), (0.05, 0.14)], 'crystal_amber', segs=6, parent=st, loc=(x, y, 0.62))
+        sphere(0.06, 'brass', parent=st, loc=(x, y, 0.8), segs=6, rings=4)
+    wings = G('wings', B, 3)
+    for sd in (-1, 1):
+        for k, (ez, L) in enumerate(((0.5, 1.05), (0.2, 1.0), (-0.12, 0.84))):
+            ribbon([(sd * 0.28, 0, 1.12), (sd * (0.3 + L * 0.55), 0, 1.16 + ez * 0.6), (sd * (0.3 + L), 0, 1.1 + ez)], [0.26, 0.3, 0.0], 'copper', thick=0.05, side=(0, 0.25, 1), parent=wings)
+        sphere(0.07, 'glow_electric', parent=wings, loc=(sd * 1.32, 0, 1.62), segs=6, rings=4)
+    box((0.7, 0.16, 0.2), 'copper', bevel=0.03, parent=wings, loc=(0, 0, 1.12))
+
+    T = m.make_turret(1.78)
+    lathe([(0.2, 0), (0.26, 0.03), (0.26, 0.08), (0.12, 0.14), (0.1, 0.3)], 'brass', segs=10, parent=T)
+    sphere(0.24, 'brass', parent=T, loc=(0, 0, 0.44), segs=10, rings=7, name='terminal')
+    horn = grp('horn', T, loc=(0.16, 0, 0.44), recoil=0.08)
+    for sd in (-1, 1): tube([(0, sd * 0.08, 0), (0.3, sd * 0.2, 0.04), (0.56, sd * 0.1, 0.0)], 0.04, 'copper', parent=horn, sides=5, r_end=0.02)
+    sphere(0.07, 'glow_electric', parent=horn, loc=(0.56, 0, 0), segs=6, rings=4, glow=1.0, pulse=0.2, name='spark')
+    grp('muzzle', T, loc=(0.74, 0, 0.44))
+    torus(0.4, 0.075, 'brass', parent=T, loc=(0, 0, 0.2), segs=14, tube=6, lv_min=2, name='ring1')
+    r4 = G('thunder', T, 4)
+    torus(0.56, 0.085, 'copper', parent=r4, loc=(0, 0, 0.02), segs=16, tube=6)
+    for i in range(4):
+        a = i / 4 * TAU + TAU / 8; tube([(math.cos(a) * 0.16, math.sin(a) * 0.16, 0.06), (math.cos(a) * 0.5, math.sin(a) * 0.5, 0.03)], 0.03, 'brass', parent=r4, sides=4)
+    tube([(0, 0, 0.6), (0, 0, 1.24)], 0.045, 'iron', parent=r4, sides=6, r_end=0.02)
+    for z, r in ((0.8, 0.14), (0.98, 0.1)): lathe([(0.03, 0), (r, 0.02), (r, 0.05), (0.03, 0.08)], 'crystal_amber', segs=8, parent=r4, loc=(0, 0, z))
+    sphere(0.16, 'glow_electric', parent=T, loc=(0, 0, 1.42), segs=8, rings=6, lv_min=5, glow=1.0, pulse=0.12, name='storm_core')
+    for i, (tilt, sp) in enumerate(((0.5, 1.6), (-0.6, -1.2))):
+        holder = grp('orbit%d' % i, T, loc=(0, 0, 1.42), rot=(tilt, 0, i * 1.2), lv_min=5)
+        torus(0.42 + 0.1 * i, 0.035, 'gold', parent=holder, segs=16, tube=4, spin=sp, name='ring')
+    return finish(m, OUT_T)
+
+
+def build_prism():
+    """Prism Lens — a light-engine: a charged crystal behind a train of brass-ringed lenses (accent: violet).
+
+    A hexagonal marble pedestal carries a brass yoke. The source crystal glows at the back of the yoke; its light
+    is gathered through lenses set along the aiming rail and leaves as one piercing line. From above: a row of
+    rings pointing at the target, like a telescope laid open.
+      L1  source crystal and a single objective lens.
+      L2  "Polished Lens": a larger gold-rimmed objective and two side crystals feeding the source.
+      L3  "Twin Lens / Sunbeam": the rail extends to carry a second, forward lens.
+      L4  "Solar Lance / Lens Array": a third condenser lens and a tall collector crystal over the source.
+      L5  "Heliostat / Aurora Engine": a great prism hovers above inside two turning gold rings.
+    """
+    m = Model('prism'); B = m.base
+    prism(6, 0.9, 0.18, 'stone', r_top=0.86, bevel=0.03, parent=B)
+    prism(6, 0.7, 0.22, 'marble', r_top=0.62, bevel=0.04, parent=B, loc=(0, 0, 0.18))
+    lobed([(0.4, 0.4), (0.3, 0.46), (0.26, 0.74), (0.36, 0.8)], 'marble', lobes=6, depth=0.12, parent=B, name='column')
+    band(0.36, 0.78, 0.07, 'gold', t=0.03, segs=6, parent=B)
+    for i in range(6):
+        a = i / 6 * TAU; crystal(0.07, 0.24, 'crystal_arcane', sides=4, parent=B, loc=(math.cos(a) * 0.74, math.sin(a) * 0.74, 0.36))
+
+    T = m.make_turret(0.85)
+    lathe([(0.36, 0), (0.38, 0.03), (0.38, 0.08), (0.2, 0.12)], 'brass', segs=10, parent=T)
+    beam((-0.5, 0, 0.14), (0.52, 0, 0.14), 0.12, 'brass', h=0.07, parent=T)                       # aiming rail
+
+    def lens(parent, x, R, rim='brass'):
+        """Lens in a rim on a post standing on the rail."""
+        along_x([(R, -0.035), (R + 0.06, -0.02), (R + 0.06, 0.02), (R, 0.035)], rim, segs=14, parent=parent, loc=(x, 0, 0.3 + R), cap=False)
+        along_x([(0, -0.05), (R * 0.7, -0.035), (R, 0), (R * 0.7, 0.035), (0, 0.05)], 'glass', segs=12, parent=parent, loc=(x, 0, 0.3 + R))
+        box((0.07, 0.1, 0.28), rim, bevel=0.012, parent=parent, loc=(x, 0, 0.26))
+    lens(G('lens1', T, None, 1), 0.36, 0.3)
+    lens(G('lens1_big', T, 2), 0.36, 0.4, rim='gold')
+    crystal(0.2, 0.86, 'crystal_arcane', sides=6, parent=T, loc=(-0.3, 0, 0.14), lv_max=3, glow=1.0, pulse=0.05, name='source')
+    side = G('feeders', T, 2)
+    for sd in (-1, 1): crystal(0.11, 0.5, 'crystal_rose', sides=5, parent=side, loc=(-0.36, sd * 0.24, 0.12), rot=(sd * -0.5, 0, 0))
+    ext = G('rail_ext', T, 3)
+    beam((0.5, 0, 0.14), (1.02, 0, 0.14), 0.1, 'brass', h=0.06, parent=ext)
+    tube([(0.3, 0, 0.1), (0.9, 0, 0.14)], 0.025, 'iron', parent=ext, sides=4)
+    lens(ext, 0.92, 0.26)
+    l4 = G('condenser', T, 4)
+    lens(l4, 0.0, 0.3, rim='gold')
+    crystal(0.26, 1.5, 'crystal_arcane', sides=6, parent=T, loc=(-0.36, 0, 0.14), lv_min=4, glow=1.0, pulse=0.04, waist=0.25, name='collector')
+    for sd in (-1, 1): tube([(-0.36, sd * 0.1, 0.2), (-0.36, sd * 0.34, 0.7), (-0.36, sd * 0.22, 1.1)], 0.03, 'gold', parent=l4, sides=4)
+    hov = grp('heliostat', T, loc=(0.1, 0, 2.1), lv_min=5, bob=0.07)
+    crystal(0.3, 0.9, 'crystal_arcane', sides=3, parent=hov, loc=(0, 0, -0.45), waist=0.5, glow=1.0, spin=1.2, name='great_prism')
+    for i, (tilt, sp) in enumerate(((0.45, 1.0), (-0.7, -0.8))):
+        torus(0.56 + 0.1 * i, 0.035, 'gold', parent=grp('gimbal%d' % i, hov, rot=(tilt, 0.2 * i, 0)), segs=18, tube=4, spin=sp, name='ring')
+    grp('muzzle', T, loc=(0.6, 0, 0.66)); grp('muzzle', G('mz3', T, 3), loc=(1.1, 0, 0.56))
+    return finish(m, OUT_T)
+
+
+def build_tide():
+    """Tidecaller — a stone tide-font whose great conch horn calls up waves that shove slimes back (accent: deep sea blue).
+
+    A round basin of sea water stands on a carved foot. A conch as big as a barrel rests on a coral cradle in the
+    basin and swings towards the road; behind it the water is always heaped into a curling wave about to break.
+      L1  basin, conch, a small standing wave.
+      L2  "Big Waves": the wave rears to twice the height with a foam crest; two water spouts flank the conch.
+      L3  "Undertow / Twin Waves": twin side-curls rise beside the main wave; an outer ring of sea-worn stones.
+      L4  "Riptide": a sea-steel trident is planted behind the conch and a second, smaller conch joins the call.
+      L5  "Tsunami Lord / Ocean Heart": a glowing pearl rides the trident inside a turning ring of water.
+    """
+    m = Model('tide'); B = m.base
+    lobed([(0.6, 0), (0.5, 0.12), (0.56, 0.2), (0.9, 0.4), (0.94, 0.52), (0.84, 0.52), (0.8, 0.42)], 'stone_light', lobes=10, depth=0.06, parent=B, name='basin')
+    lathe([(0.82, 0.46), (0, 0.47)], 'shell_blue', segs=14, parent=B, name='water')
+    torus(0.74, 0.03, 'snow', parent=B, loc=(0, 0, 0.475), segs=14, tube=4)
+    st = G('sea_stones', B, 3)
+    for i in range(7):
+        a = i / 7 * TAU + 0.2; rock(0.17, 'stone_dark' if i % 2 else 'stone', seed=i + 30, squash=0.6, parent=st, loc=(math.cos(a) * 0.92, math.sin(a) * 0.92, 0.08))
+
+    T = m.make_turret(0.47)
+    for a, r, h in ((0.5, 0.3, 0.34), (2.4, 0.3, 0.3), (4.2, 0.32, 0.3)):                       # coral cradle
+        tube([(math.cos(a) * r, math.sin(a) * r, 0), (math.cos(a) * r * 0.7, math.sin(a) * r * 0.7, h * 0.6), (math.cos(a) * r * 1.1, math.sin(a) * r * 0.5, h)], 0.06, 'shell_red', parent=T, sides=5, r_end=0.03)
+
+    def conch(parent, loc, k, pitch=-16):
+        g = grp('conch', parent, loc=loc, rot=(0, rad(pitch), 0))
+        lobed([(0.02, -0.62), (0.1, -0.48), (0.22, -0.3), (0.34, -0.06), (0.36, 0.14), (0.3, 0.34), (0.4, 0.5), (0.47, 0.56), (0.3, 0.5), (0.2, 0.2)], 'bone', lobes=7, depth=0.14, twist=1.8,
+              parent=g, rot=(0, PI / 2, 0)).scale = (k, k, k)
+        along_x([(0.3 * k, 0.49 * k), (0.2 * k, 0.24 * k), (0, 0.2 * k)], 'petal_pink', segs=10, parent=g)
+        for i, z in enumerate((-0.28, -0.08, 0.12)): 
+            spike(0.05 * k, 0.16 * k, 'bone', (0, 0.3, 1), segs=4, parent=g, loc=(z * k, 0, (0.28 + 0.05 * i) * k))
+        return g
+    c1 = conch(T, (0.22, 0, 0.6), 1.15); tag(c1, recoil=0.1)
+    grp('muzzle', T, loc=(0.95, 0, 0.82))
+
+    def curl(parent, x0, y, H, W, a=0.0):
+        """Standing wave: rises from the basin behind the conch and curls forward over it, foam at the lip."""
+        pts = [(x0, y, 0), (x0 - 0.06 * H, y, H * 0.5), (x0 + 0.08 * H, y, H * 0.86), (x0 + 0.32 * H, y, H), (x0 + 0.5 * H, y, H * 0.84)]
+        if a: pts = rz(pts, a)
+        ribbon(pts, [W, W * 0.94, W * 0.8, W * 0.6, W * 0.3], 'shell_blue', thick=0.12, side=(-math.sin(a), math.cos(a), 0), cup=-0.08, parent=parent)
+        ribbon(pts[3:], [W * 0.66, W * 0.36], 'snow', thick=0.18, side=(-math.sin(a), math.cos(a), 0), parent=parent)
+    curl(G('wave1', T, None, 1), -0.6, 0, 1.15, 0.5)
+    w2 = G('wave2', T, 2); curl(w2, -0.64, 0, 1.75, 0.62)
+    for sd in (-1, 1):
+        flame(0.1, 0.6, 'ice', segs=5, parent=w2, loc=(0.34, sd * 0.56, 0), lean=(0.1, sd * 0.1))
+    w3 = G('side_waves', T, 3)
+    for sd in (-1, 1): curl(w3, -0.56, 0, 1.2, 0.4, a=sd * 1.3)
+    tr = G('trident', T, 4)
+    tube([(-0.62, 0, 0), (-0.62, 0, 2.1)], 0.045, 'steel', parent=tr, sides=6)
+    tube([(-0.62, -0.3, 2.62), (-0.62, -0.3, 2.2), (-0.62, 0, 2.08), (-0.62, 0.3, 2.2), (-0.62, 0.3, 2.62)], 0.04, 'steel', parent=tr, sides=5)
+    for y, h in ((-0.3, 2.6), (0, 2.5), (0.3, 2.6)): spike(0.07, 0.3, 'silver', parent=tr, loc=(-0.62, y, h), segs=4)
+    tube([(-0.62, 0, 2.08), (-0.62, 0, 2.5)], 0.04, 'steel', parent=tr, sides=5)
+    band(0.045, 1.9, 0.12, 'gold', t=0.03, segs=6, parent=tr, loc=(-0.62, 0, 0))
+    c2 = conch(T, (0.2, 0.5, 0.4), 0.55, pitch=-24); tag(c2, lv_min=4, recoil=0.08)
+    sphere(0.2, 'glow_plasma', parent=T, loc=(-0.62, 0, 3.08), segs=8, rings=6, lv_min=5, glow=1.0, bob=0.06, pulse=0.1, name='ocean_heart')
+    ring = grp('water_ring', T, loc=(-0.62, 0, 3.08), rot=(0.3, 0, 0), lv_min=5)
+    wr = grp('wr', ring, spin=1.5)
+    torus(0.5, 0.06, 'shell_blue', parent=wr, segs=16, tube=5)
+    ring_of(4, 0.5, lambda i, a, x, y: sphere(0.09, 'snow', parent=wr, loc=(x, y, 0), segs=5, rings=3))
+    return finish(m, OUT_T)
+
+
+# ───────────────────────── FUSIONS (only ever shown at levels 3–5) ─────────────────────────
+def build_steam():
+    """Steam Geyser (Frost Fern + Ember Shrine) — a rune-stone vent where the shrine's fire boils the fern's meltwater.
+
+    It does not aim; it scalds and chills everything around it. A fluted stone cone stands on the Frost Fern's hexagonal
+    trough: fire-runes glow round its foot, ice fronds still ring it, and a copper collar caps the throat from which
+    a column of steam billows. Pale steam-white is the accent, with both parents' colours kept low.
+      L3  vent, three ice fronds and three coal braziers alternating round the trough, a standing plume.
+      L4  three copper relief pipes with whistles; the plume doubles.
+      L5  a turning crown of alternating ice shards and flames around a towering plume.
+    """
+    m = Model('steam'); B = m.base
+    prism(6, 0.94, 0.2, 'stone_dark', r_top=0.9, bevel=0.03, parent=B)
+    prism(6, 0.82, 0.2, 'stone', r_top=0.76, bevel=0.04, parent=B, loc=(0, 0, 0.2), rot=(0, 0, TAU / 12))
+    lobed([(0.66, 0.4), (0.5, 0.7), (0.4, 1.2), (0.36, 1.5), (0.42, 1.56), (0.3, 1.56), (0.26, 1.3)], 'stone_light', lobes=6, depth=0.14, parent=B, name='cone')
+    band(0.36, 1.46, 0.14, 'copper', t=0.05, segs=12, parent=B)
+    for i in range(6):
+        a = i / 6 * TAU; ca, sa = math.cos(a), math.sin(a)
+        rune_eye(B, (ca * 0.5, sa * 0.5, 0.74), 'x', w=0.16, h=0.3, material='glow_fire').rotation_euler = (0, -0.3, a)
+        if i % 2 == 0:
+            ribbon(rz([(0.5, 0, 0.4), (0.8, 0, 0.86), (1.06, 0, 1.0), (1.26, 0, 0.8)], a), [0.14, 0.36, 0.3, 0.0], 'ice', thick=0.06, cup=0.14, parent=B)
+        else:
+            lobed([(0.1, 0), (0.2, 0.1), (0.24, 0.2), (0.2, 0.2), (0, 0.14)], 'bronze', lobes=6, depth=0.08, parent=B, loc=(ca * 0.72, sa * 0.72, 0.4))
+            flame(0.13, 0.44, 'crystal_amber', segs=5, parent=B, loc=(ca * 0.72, sa * 0.72, 0.56))
+
+    def puff(parent, z, r, sd): rock(r, 'snow', seed=sd, squash=0.85, jitter=0.12, subdiv=2, parent=parent, loc=(0.08 * math.sin(sd), 0.08 * math.cos(sd), z))
+    p3 = grp('plume', B, loc=(0, 0, 1.6), pulse=0.06, bob=0.04); puff(p3, 0.1, 0.34, 1); puff(p3, 0.5, 0.42, 2); puff(p3, 0.95, 0.3, 3)
+    p4 = grp('plume_high', B, loc=(0, 0, 2.7), lv_min=4, pulse=0.07, bob=0.06, bob_speed=1.1); puff(p4, 0.1, 0.4, 4); puff(p4, 0.5, 0.26, 5)
+    pipes = G('pipes', B, 4)
+    for i in range(3):
+        a = (i + 0.5) / 3 * TAU; ca, sa = math.cos(a), math.sin(a)
+        tube([(ca * 0.42, sa * 0.42, 1.0), (ca * 0.74, sa * 0.74, 1.1), (ca * 0.8, sa * 0.8, 1.5), (ca * 0.8, sa * 0.8, 2.0)], 0.07, 'copper', parent=pipes, sides=6)
+        lathe([(0.07, 0), (0.13, 0.05), (0.13, 0.16), (0.09, 0.2)], 'brass', segs=8, parent=pipes, loc=(ca * 0.8, sa * 0.8, 1.96))
+        rock(0.15, 'snow', seed=i + 9, subdiv=1, parent=pipes, loc=(ca * 0.8, sa * 0.8, 2.3))
+    crown = grp('crown', B, loc=(0, 0, 2.5), lv_min=5, spin=0.9)
+    for i in range(6):
+        a = i / 6 * TAU; x, y = math.cos(a) * 0.95, math.sin(a) * 0.95
+        if i % 2: crystal(0.11, 0.6, 'crystal_ice', sides=5, parent=crown, loc=(x, y, -0.2))
+        else: flame(0.13, 0.56, 'glow_fire', segs=5, parent=crown, loc=(x, y, -0.2))
+    p5 = grp('plume_top', B, loc=(0, 0, 3.3), lv_min=5, pulse=0.08, bob=0.07); puff(p5, 0.0, 0.3, 6); puff(p5, 0.3, 0.18, 7)
+    grp('muzzle', B, loc=(0, 0, 1.6))
+    return finish(m, OUT_F)
+
+
+def build_stormlens():
+    """Stormlens (Tesla Totem + Prism Lens) — the totem's lightning focused through the prism's lens train.
+
+    The carved totem head and its copper coil remain as the mast; on top turns a gold ring-lens flanked by twin
+    discharge horns, with a storm-charged crystal behind it. The bolt is gathered through the lens and then chains.
+      L3  totem, coil, one great lens between two horns, charged crystal.
+      L4  a second forward lens on an extended rail and copper thunderbird wings on the mast.
+      L5  a storm core in turning gold rings above the lens.
+    """
+    m = Model('stormlens'); B = m.base
+    prism(6, 0.92, 0.2, 'stone_dark', r_top=0.88, bevel=0.03, parent=B)
+    prism(6, 0.72, 0.16, 'marble', r_top=0.66, bevel=0.03, parent=B, loc=(0, 0, 0.2))
+    for i, (w, h, mt) in enumerate(((0.78, 0.6, 'stone_dark'), (0.64, 0.54, 'stone'))):
+        z = 0.36 + (0 if i == 0 else 0.6)
+        box((w, w, h), mt, bevel=0.05, taper=0.86, parent=B, loc=(0, 0, z + h / 2))
+        for sd in (-1, 1):
+            rune_eye(B, (sd * w * 0.2, -w * 0.47, z + h * 0.64), 'y', w=w * 0.22, h=0.1)
+            rune_eye(B, (w * 0.47 * sd, sd * w * 0.2, z + h * 0.64), 'x', w=w * 0.22, h=0.1); rune_eye(B, (w * 0.47 * sd, -sd * w * 0.2, z + h * 0.64), 'x', w=w * 0.22, h=0.1)
+    tube(helix(0.52, 0.42, 1.5, 2.0, per=8, R1=0.34), 0.04, 'copper', parent=B, sides=4)
+    for i in range(6):
+        a = i / 6 * TAU; crystal(0.08, 0.3, 'crystal_arcane', sides=4, parent=B, loc=(math.cos(a) * 0.78, math.sin(a) * 0.78, 0.2))
+    wings = G('wings', B, 4)
+    for sd in (-1, 1):
+        for ez, L in ((0.5, 1.0), (0.2, 0.96), (-0.1, 0.8)):
+            ribbon([(sd * 0.3, 0, 1.2), (sd * (0.3 + L * 0.55), 0, 1.24 + ez * 0.6), (sd * (0.3 + L), 0, 1.2 + ez)], [0.26, 0.3, 0.0], 'copper', thick=0.05, side=(0, 0.25, 1), parent=wings)
+
+    T = m.make_turret(1.5)
+    lathe([(0.3, 0), (0.36, 0.03), (0.36, 0.1), (0.2, 0.14)], 'brass', segs=10, parent=T)
+    beam((-0.5, 0, 0.16), (0.5, 0, 0.16), 0.14, 'brass', h=0.08, parent=T)
+
+    def lens(parent, x, R):
+        along_x([(R, -0.04), (R + 0.07, -0.025), (R + 0.07, 0.025), (R, 0.04)], 'gold', segs=14, parent=parent, loc=(x, 0, 0.3 + R), cap=False)
+        along_x([(0, -0.06), (R * 0.7, -0.04), (R, 0), (R * 0.7, 0.04), (0, 0.06)], 'glass', segs=12, parent=parent, loc=(x, 0, 0.3 + R))
+        box((0.08, 0.12, 0.26), 'brass', bevel=0.012, parent=parent, loc=(x, 0, 0.25))
+    lens(T, 0.3, 0.44)
+    crystal(0.22, 1.0, 'crystal_arcane', sides=6, parent=T, loc=(-0.36, 0, 0.16), glow=1.0, pulse=0.05, name='source')
+    horns = grp('horns', T, loc=(0.3, 0, 0.74), recoil=0.08)
+    for sd in (-1, 1):
+        tube([(-0.3, sd * 0.3, -0.5), (-0.1, sd * 0.62, -0.1), (0.3, sd * 0.56, 0.0), (0.56, sd * 0.3, 0.0)], 0.05, 'copper', parent=horns, sides=5, r_end=0.025)
+        sphere(0.08, 'glow_electric', parent=horns, loc=(0.56, sd * 0.3, 0), segs=6, rings=4, glow=1.0, pulse=0.2, name='spark')
+    grp('muzzle', T, loc=(0.7, 0, 0.74))
+    ext = G('rail_ext', T, 4)
+    beam((0.5, 0, 0.16), (1.0, 0, 0.16), 0.1, 'brass', h=0.06, parent=ext); lens(ext, 0.92, 0.28)
+    torus(0.5, 0.07, 'copper', parent=ext, loc=(-0.36, 0, 0.3), segs=14, tube=5)
+    sphere(0.17, 'glow_electric', parent=T, loc=(0, 0, 1.9), segs=8, rings=6, lv_min=5, glow=1.0, pulse=0.12, bob=0.05, name='storm_core')
+    for i, (tilt, sp) in enumerate(((0.5, 1.6), (-0.6, -1.2))):
+        torus(0.44 + 0.1 * i, 0.035, 'gold', parent=grp('orbit%d' % i, T, loc=(0, 0, 1.9), rot=(tilt, 0, i * 1.2), lv_min=5), segs=16, tube=4, spin=sp, name='ring')
+    return finish(m, OUT_F)
+
+
+def build_siege():
+    """Siege Titan (Cannon Crab + Mortar Mole) — a titan crab carrying a stone gun-tower on its shell.
+
+    The crab is half as big again as the Cannon Crab and wears earth-brown siege gear: on its shell stands a round
+    masonry keep with a timber hoarding, and out of the keep rise heavy iron mortars pitched high for plunging fire.
+      L3  keep with two mortars (the fusion always fires a pair).
+      L4  an iron-plated shell rim, spiked claws and a crenellated parapet with a banner.
+      L5  a third, great mortar on the centre line, gilded bands and a tall command mast.
+    """
+    m = Model('siege'); B = m.base
+    rock(0.95, 'dirt', seed=14, squash=0.42, jitter=0.1, subdiv=2, parent=B, loc=(0, 0, 0.1))
+    for a, r, sz, sd in ((0.5, 0.84, 0.3, 1), (2.0, 0.86, 0.28, 2), (3.5, 0.82, 0.32, 3), (5.0, 0.86, 0.28, 4)):
+        rock(sz, 'stone_dark' if sd % 2 else 'stone', seed=sd + 40, squash=0.7, parent=B, loc=(math.cos(a) * r, math.sin(a) * r, sz * 0.4))
+    T = m.make_turret(0.42)
+    ellipsoid(0.52, 0.76, 0.18, 'bone', segs=10, rings=5, parent=T, loc=(0, 0, 0.32))
+    ellipsoid(0.6, 0.86, 0.34, 'shell_red', segs=12, rings=6, parent=T, loc=(0, 0, 0.46), name='carapace')
+    for sd in (-1, 1):
+        tube([(0.46, sd * 0.18, 0.56), (0.58, sd * 0.22, 0.8), (0.6, sd * 0.22, 0.96)], 0.045, 'shell_red', parent=T, sides=5)
+        sphere(0.09, 'obsidian', parent=T, loc=(0.61, sd * 0.22, 1.0), segs=7, rings=5)
+        tube([(0.26, sd * 0.68, 0.42), (0.5, sd * 0.98, 0.56), (0.66, sd * 0.9, 0.7)], 0.12, 'shell_red', parent=T, sides=6)
+        ellipsoid(0.3, 0.22, 0.25, 'shell_red', segs=8, rings=5, parent=T, loc=(0.8, sd * 0.84, 0.76), rot=(0, rad(-12), -sd * 0.25))
+        spike(0.12, 0.42, 'bone', (1, -sd * 0.2, 0.3), segs=5, parent=T, loc=(0.9, sd * 0.8, 0.84))
+        spike(0.09, 0.34, 'bone', (1, -sd * 0.12, -0.12), segs=5, parent=T, loc=(0.92, sd * 0.8, 0.66))
+        for k, x0 in enumerate((0.02, -0.22, -0.44)):
+            tube([(x0, sd * 0.68, 0.4), (x0 - 0.06 * k, sd * 0.98, 0.58), (x0 - 0.1 * k, sd * 0.94, 0.0)], 0.075, 'shell_red', parent=T, sides=5, r_end=0.03)
+    # the keep
+    lobed([(0.5, 0.66), (0.46, 0.76), (0.44, 1.3), (0.5, 1.36)], 'sandstone', lobes=8, depth=0.05, parent=T, loc=(-0.08, 0, 0), name='keep')
+    for i in range(8):
+        a = i / 8 * TAU
+        box((0.2, 0.16, 0.14), 'stone_dark', bevel=0.02, parent=T, loc=(-0.08 + math.cos(a) * 0.46, math.sin(a) * 0.46, 0.9 + 0.2 * (i % 2)), rot=(0, 0, a))
+    lathe([(0.5, 1.34), (0.58, 1.38), (0.58, 1.48), (0.5, 1.5), (0.42, 1.44), (0, 1.42)], 'wood_dark', segs=12, parent=T, loc=(-0.08, 0, 0), name='hoarding')
+    for sd in (-1, 1): tube([(-0.08, sd * 0.5, 1.0), (-0.08, sd * 0.84, 0.7), (-0.08, sd * 0.88, 0.5)], 0.04, 'leather', parent=T, sides=4)
+
+    def mortar(name, y, L, R, lo, hi=None, trim='brass'):
+        g = grp(name, T, loc=(-0.08, y, 1.46), rot=(0, rad(-62), 0), lv_min=lo, lv_max=hi, recoil=0.14)
+        along_x([(0, -L * 0.3), (R * 1.1, -L * 0.3), (R * 1.4, -L * 0.2), (R * 1.4, 0), (R * 1.1, L * 0.1), (R, L * 0.6), (R * 1.25, L * 0.63), (R * 1.3, L * 0.7), (R * 0.9, L * 0.7), (R * 0.8, L * 0.4)], 'dark_steel', segs=12, parent=g, cap=False)
+        along_x([(R * 1.12, 0), (R * 1.4, 0.02), (R * 1.4, 0.09), (R * 1.12, 0.11)], trim, segs=12, parent=g, loc=(L * 0.3, 0, 0), cap=False)
+        sphere(R * 0.7, 'glow_ember', parent=g, loc=(L * 0.6, 0, 0), segs=6, rings=4, glow=1.0, name='charge')
+        grp('muzzle', g, loc=(L * 0.72, 0, 0))
+    mortar('mortar_l', -0.24, 0.9, 0.17, 3); mortar('mortar_r', 0.24, 0.9, 0.17, 3)
+    a4 = G('armour', T, 4)
+    for i in range(7):
+        a = rad(-75 + i * 25); box((0.14, 0.3, 0.16), 'iron', bevel=0.02, parent=a4, loc=(math.cos(a) * 0.58, math.sin(a) * 0.84, 0.5), rot=(0, 0, a))
+    for i in range(8):
+        a = (i + 0.5) / 8 * TAU; box((0.16, 0.2, 0.16), 'stone_light', bevel=0.025, parent=a4, loc=(-0.08 + math.cos(a) * 0.54, math.sin(a) * 0.54, 1.57), rot=(0, 0, a))
+    for sd in (-1, 1):
+        for i in range(3): spike(0.07, 0.2, 'steel', (0.2 * i, sd * 0.3, 1), segs=4, parent=a4, loc=(0.68 + 0.13 * i, sd * 0.86, 0.96))
+    pennant(a4, (-0.56, 0, 1.4), 2.7, 'cloth_red', length=0.6, drop=0.32)
+    mortar('mortar_great', 0.0, 1.3, 0.24, 5, trim='gold')
+    a5 = G('command', T, 5)
+    tube([(-0.56, 0, 2.7), (-0.56, 0, 3.2)], 0.022, 'wood_dark', parent=a5, sides=5)
+    lathe([(0.03, 0), (0.2, 0.04), (0.2, 0.1), (0.03, 0.14)], 'wood', segs=8, parent=a5, loc=(-0.56, 0, 2.86))       # crow's nest
+    crystal(0.08, 0.26, 'crystal_amber', sides=5, parent=a5, loc=(-0.56, 0, 3.18))
+    band(0.5, 1.28, 0.1, 'gold', t=0.03, segs=12, parent=a5, loc=(-0.08, 0, 0))
+    return finish(m, OUT_F)
+
+
 BUILDERS = {
     'pebble': build_pebble, 'thorn': build_thorn, 'beetle': build_beetle, 'crab': build_crab, 'sap': build_sap,
+    'frost': build_frost, 'ember': build_ember, 'tesla': build_tesla, 'prism': build_prism, 'tide': build_tide,
+    'steam': build_steam, 'stormlens': build_stormlens, 'siege': build_siege,
 }
 
 if __name__ == '__main__':

@@ -134,6 +134,6 @@ export class Renderer3D {
       const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       for (const m of ms) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose?.(); }
     });
-    this.gl?.dispose(); this.layers = [];
+    this.gl?.dispose(); this.gl?.forceContextLoss(); this.layers = []; // free the WebGL context now (switching graphics mode makes a new one)
   }
 }

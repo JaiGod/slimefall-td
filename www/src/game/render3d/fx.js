@@ -38,7 +38,7 @@ const GROUND_H = 13;            // height at which attacks meet ground slimes (t
 class Lights {
   constructor(ctx, n) {
     this.l = []; this.life = new Float32Array(n); this.dur = new Float32Array(n); this.peak = new Float32Array(n); this.tag = new Int32Array(n);
-    for (let i = 0; i < n; i++) { const p = new THREE.PointLight(0xffffff, 0, 300, 1.6); p.position.set(0, -500, 0); ctx.scene.add(p); this.l.push(p); }
+    for (let i = 0; i < n; i++) { const p = new THREE.PointLight(0xffffff, 0, 300, 2); p.position.set(0, -500, 0); ctx.scene.add(p); this.l.push(p); }
   }
   /** Flash at world (x, y, z). `tag` ≠ 0 re-uses the light that carries the same tag (sustained beams). */
   flash(x, y, z, c, intensity, dist, dur = 0.2, tag = 0) {
@@ -242,16 +242,16 @@ export class FxLayer {
     for (let i = 1; i <= n; i++) {                      // outer flame: turbulent, thicker with heat
       const k = i / n, env = i < n ? Math.sin(k * Math.PI) : 0, o = (Math.sin(time * 37 + i * 2.1 + ph) + 0.6 * Math.sin(time * 23 - i * 1.3 + ph)) * amp * env;
       const x = ax + dx * k + px * o, y = ay + dy * k + Math.sin(time * 29 + i * 1.7 + ph) * amp * 0.6 * env, z = az + dz * k + pz * o;
-      L.seg(lx, ly, lz, x, y, z, w, c, 1.3 + heat * 1.3, 0.95, 1, 1, 0.3, LINE.FLAME, ph + i);
+      L.seg(lx, ly, lz, x, y, z, w, c, 1.1 + heat * 0.7, 0.95, 1, 1, 0.3, LINE.FLAME, ph + i);
       lx = x; ly = y; lz = z;
     }
-    L.seg(ax, ay, az, bx, by, bz, 2.4 + heat * 3.6, FIREHOT, 1.6 + heat, 1, 1, 1, 0.6);   // inner lance: straight and white-hot
+    L.seg(ax, ay, az, bx, by, bz, 2.4 + heat * 3.6, FIREHOT, 1.2 + heat * 0.5, 1, 1, 1, 0.5);   // inner lance: straight and white-hot
     const fl = 0.8 + 0.2 * Math.sin(time * 61 + ph);
     S.push(ax, ay, az, (11 + heat * 12) * fl, c, 2.2, 0.9, SHAPE.FLARE);
-    S.push(bx, by, bz, (20 + heat * 30) * fl, c, 2.6, 1, SHAPE.FLARE);
-    S.push(bx, by, bz, (26 + heat * 34) * fl, FIREHOT, 2, 0.8, SHAPE.FLASH, time * 9 + ph, 1, true, Math.floor(time * 24));
+    S.push(bx, by, bz, (18 + heat * 24) * fl, c, 1.8, 1, SHAPE.FLARE);
+    S.push(bx, by, bz, (22 + heat * 26) * fl, FIRE, 1.4, 0.8, SHAPE.FLASH, time * 9 + ph, 1, true, Math.floor(time * 24));
     this.decals.push(DECAL.GLOW, bx, bz, 26 + heat * 30, c, 1.4, 0.5 + heat * 0.4);
-    this.lights.flash(bx, 22, bz, c, 2500 + heat * 7000, 190, 0.12, 1000 + (t.id | 0) * 4 + idx);
+    this.lights.flash(bx, 22, bz, c, 700 + heat * 2000, 190, 0.12, 1000 + (t.id | 0) * 4 + idx);
     // impact spray + flecks tearing off the beam (time-based, so the amount is the same at any frame rate)
     const s = this.tstate.get(t); s.sparkT += dt * (22 + heat * 70);
     while (s.sparkT >= 1) {
@@ -347,7 +347,8 @@ export class FxLayer {
   drawShells(g, dt, time) {
     const SH = g.shells, M = this.meshes, L = this.lines, S = this.sprites, D = this.decals, ps = this.ps;
     for (let i = 0; i < SH.length; i++) {
-      const sh = SH[i], dtype = sh.s?.dtype || 'blast', splash = sh.s?.splash || 40, k = clamp(sh.time / (sh.delay || 0.5), 0, 1), c = elem(dtype), magic = dtype !== 'blast' && dtype !== 'sharp';
+      const sh = SH[i]; if (sh.meteor) continue;      // already drawn by its `meteor` event
+      const dtype = sh.s?.dtype || 'blast', splash = sh.s?.splash || 40, k = clamp(sh.time / (sh.delay || 0.5), 0, 1), c = elem(dtype), magic = dtype !== 'blast' && dtype !== 'sharp';
       let st = this.sstate.get(sh);
       if (!st) {
         st = { x: sh.sx, y: 34, z: sh.sy, pt: 0, sd: rnd() * 100 };
@@ -358,7 +359,7 @@ export class FxLayer {
       if (sh.star) {
         const big = clamp(splash / 40, 0.8, 3.2), q = k * k * (0.4 + 0.6 * k), x = st.x + (sh.x - st.x) * q, y = st.y * (1 - q) + 2, z = st.z + (sh.y - st.z) * q;       // accelerating fall
         const dx = st.x - sh.x, dy = st.y, dz = st.z - sh.y, dl = Math.hypot(dx, dy, dz) || 1, tl = 60 + 40 * big, fire = dtype === 'fire' || dtype === 'blast';
-        D.push(DECAL.RETICLE, sh.x, sh.y, splash * 0.8, fire ? WARN : c, 1.6, 0.85, k, 1, st.sd);
+        D.push(DECAL.RETICLE, sh.x, sh.y, splash * 0.8, fire ? WARN : c, 1.1, 0.85, k, 1, st.sd);
         L.seg(x, y, z, x + (dx / dl) * tl, y + (dy / dl) * tl, z + (dz / dl) * tl, 7 * big, fire ? FIRE : c, 2.2, 0.95, 1, 0, 0.3, fire ? LINE.FLAME : LINE.ENERGY, st.sd);
         if (fire) M.rock.push(x, y, z, 4.5 * big, 4.5 * big, 4.5 * big, 0, time * 7, time * 5, col('#ffb070'), 1, 0.75);
         S.push(x, y, z, 20 * big, fire ? FIRE : c, 2.6, 1, SHAPE.FLARE);
@@ -391,33 +392,34 @@ export class FxLayer {
       let st = this.bstate.get(b);
       if (!st) {
         // first sight: classify, and lift the start of the line to where the shot really leaves from
-        st = { ax: pts[0], ay: GROUND_H, az: pts[1], kind: 0, sd: Math.floor(rnd() * 9999), life0: Math.max(0.05, b.life || 0.1) };
+        st = { ax: pts[0], ay: GROUND_H, az: pts[1], kind: 0, sky: false, sd: Math.floor(rnd() * 9999), life0: Math.max(0.05, b.life || 0.1) };
         const drop = pts.length === 4 && pts[0] === pts[2] && pts[1] < pts[3] - 20;     // the 2D game draws "from above" as a vertical line
         let src = null;
-        if (drop) {
+        if (b.sky) { const hgt = Math.max(200, pts[3] - pts[1]); st.sky = true; st.ax = pts[0]; st.ay = hgt * 1.5; st.az = pts[3] - hgt * 0.45; }   // falls out of the sky onto the last point
+        else if (drop) {
           if (pts[1] < 0 || (b.w || 0) >= 8) { st.kind = 5; st.ax = pts[2]; st.ay = 900; st.az = pts[3] - 60; }        // orbital / sky strike
           else {                                                                                                    // sniper: find the tower that just fired at this point
             st.kind = 4; st.ax = pts[2] + 60; st.ay = 330; st.az = pts[3] - 120;
             for (let j = 0; j < T.length; j++) { const t = T[j]; if (t.eff?.sniper && t.recoil > 0.6 && Math.abs(Math.atan2(pts[3] - t.y, pts[2] - t.x) - t.angle) < 1e-6) { src = t; break; } }
           }
-        } else for (let j = 0; j < T.length; j++) if (T[j].x === pts[0] && T[j].y === pts[1]) { src = T[j]; break; }
+        } else if (!st.sky) for (let j = 0; j < T.length; j++) if (T[j].x === pts[0] && T[j].y === pts[1]) { src = T[j]; break; }
         if (src) { this.muzzleToward(src, pts[2], pts[3], V); st.ax = V.x; st.ay = V.y; st.az = V.z; }
-        if (!st.kind) st.kind = b.kind === 'rail' ? 1 : b.kind === 'flame' ? 2 : b.kind === 'void' ? 3 : b.zig || b.kind === 'arc' ? 6 : 0;
+        if (st.sky && b.kind === 'rail') st.kind = 5; else if (!st.kind) st.kind = b.kind === 'rail' ? 1 : b.kind === 'flame' ? 2 : b.kind === 'void' ? 3 : b.zig || b.kind === 'arc' ? 6 : 0;
         this.bstate.set(b, st);
         EVENTS._beamStart(this, b, st);
       }
       const c = col(b.color), a = Math.min(1, (b.life || 0) * 10), w = b.w || 2.5, last = pts.length - 2;
       let ax = st.ax, ay = st.ay, az = st.az;
-      for (let j = 2; j <= last; j += 2) {
-        const bx = pts[j], by = GROUND_H, bz = pts[j + 1];
+      for (let j = st.sky ? last : 2; j <= last; j += 2) {
+        const bx = pts[j], by = st.sky ? 2 : GROUND_H, bz = pts[j + 1];
         switch (st.kind) {
-          case 6: this.bolt(ax, ay, az, bx, by, bz, w * 3.6, c, 1.7, a, st.sd + j); break;                                    // lightning
-          case 1: L.seg(ax, ay, az, bx, by, bz, w * 6, RAILC, 1.2, a * 0.5, 1, 1, 0.0); L.seg(ax, ay, az, bx, by, bz, w * 2.2, RAILC, 2.4, a, 1, 1, 0.5); break;   // rail: hair-thin core in a wide faint sheath
+          case 6: this.bolt(ax, ay, az, bx, by, bz, w * 3.6, c, 1.35, a, st.sd + j); break;                                    // lightning
+          case 1: L.seg(ax, ay, az, bx, by, bz, w * 3.2, RAILC, 0.9, a * 0.35, 1, 1, 0.0); L.seg(ax, ay, az, bx, by, bz, Math.max(4, w * 1.1), RAILC, 1.8, a, 1, 1, 0.45); break;   // rail: hair-thin core in a wide faint sheath
           case 2: L.seg(ax, ay, az, bx, by, bz, w * 4, c, 2, a, 1, 1, 0.3, LINE.FLAME, st.sd); break;
           case 3: L.seg(ax, ay, az, bx, by, bz, w * 4, c.r + c.g + c.b > 0.3 ? c : VOIDC, 2, a, 1, 1, 0.42, LINE.VOID); break;
           case 4: L.seg(ax, ay, az, bx, by, bz, w * 2.2, WHITE, 1.6, a, 0.15, 1, 0.4); break;                                   // sniper tracer: brightest where it lands
-          case 5: L.seg(ax, ay, az, bx, 0, bz, w * 5, c, 2.2, a, 0.3, 1, 0.45); S.push(bx, 6, bz, w * 9, c, 2.4, a, SHAPE.FLARE); this.decals.push(DECAL.GLOW, bx, bz, w * 9, c, 1.6, a); break;
-          default: L.seg(ax, ay, az, bx, by, bz, w * 3.4, c, 1.9, a, 1, 1, 0.3);                                               // laser
+          case 5: L.seg(ax, ay, az, bx, 0, bz, w * 3.2, c, 1.5, a, 0.3, 1, 0.45); S.push(bx, 6, bz, w * 7, c, 1.8, a, SHAPE.FLARE); this.decals.push(DECAL.GLOW, bx, bz, w * 8, c, 1.1, a * 0.8); break;
+          default: L.seg(ax, ay, az, bx, by, bz, w * 3.4, c, 1.4, a, 1, 1, 0.3);                                               // laser
         }
         if (st.kind !== 5 && st.kind !== 4) S.push(bx, by, bz, w * (st.kind === 6 ? 5 : 4.2), c, 2.2, a * 0.9, SHAPE.FLARE);    // hot spot where it lands
         ax = bx; ay = by; az = bz;
@@ -432,16 +434,22 @@ export class FxLayer {
       const m = Ms[i]; m.age += dt;
       if (m.age >= m.delay) { Ms.splice(i, 1); EVENTS._meteorLand(this, m); continue; }
       const k = m.age / m.delay, fall = Math.min(m.delay, 0.6), kf = (m.age - (m.delay - fall)) / fall;
-      D.push(DECAL.RETICLE, m.x, m.y, m.r * (0.55 + 0.45 * smooth(k * 3)), WARN, 1.8, 0.95, k, 1, m.sd);       // grows in, then the inner ring closes on the impact point
+      const C = m.c || FIRE, fire = m.fire !== false;
+      D.push(DECAL.RETICLE, m.x, m.y, m.r * (0.55 + 0.45 * smooth(k * 3)), m.orbital || !fire ? C : WARN, 1.15, 0.95, k, 1, m.sd);   // grows in, then the inner ring closes on the impact point
+      if (m.orbital) {     // a rod from orbit: only the targeting beam is visible until the strike itself (a sky `rail` beam) arrives
+        L.seg(m.x, 900, m.y - 400, m.x, 0, m.y, 2 + 5 * k * k, C, 1.6, 0.25 + 0.6 * k * k, 0.2, 1, 0.4);
+        S.push(m.x, 3, m.y, 14 + 26 * k, C, 2.2, 0.5 + 0.5 * k, SHAPE.FLARE);
+        continue;
+      }
       if (kf <= 0) continue;
       const q = kf * kf, x = m.sx + (m.x - m.sx) * q, y = m.sy * (1 - q) + 3, z = m.sz + (m.y - m.sz) * q, big = clamp(m.r / 60, 0.7, 2.4);
       const dx = m.sx - m.x, dy = m.sy, dz = m.sz - m.y, dl = Math.hypot(dx, dy, dz) || 1, tl = 120 * big;
-      L.seg(x, y, z, x + (dx / dl) * tl, y + (dy / dl) * tl, z + (dz / dl) * tl, 15 * big, FIRE, 2.2, 1, 1, 0, 0.3, LINE.FLAME, m.sd);
-      this.meshes.rock.push(x, y, z, 8 * big, 8 * big, 8 * big, 0, time * 5, time * 4, col('#ffa060'), 1, 0.7);
-      S.push(x, y, z, 44 * big, FIRE, 2.6, 1, SHAPE.FLARE);
+      L.seg(x, y, z, x + (dx / dl) * tl, y + (dy / dl) * tl, z + (dz / dl) * tl, 15 * big, C, 2.2, 1, 1, 0, 0.3, fire ? LINE.FLAME : LINE.ENERGY, m.sd);
+      this.meshes.rock.push(x, y, z, 8 * big, 8 * big, 8 * big, 0, time * 5, time * 4, fire ? col('#ffa060') : C, 1, 0.7);
+      S.push(x, y, z, 44 * big, C, 2.6, 1, SHAPE.FLARE);
       m.pt += dt * 70;
       while (m.pt >= 1) {
-        m.pt -= 1; const smoke = rnd() < 0.35, f = ps.begin(SHAPE.PUFF, !smoke); if (smoke) { ps.ramp(col('#3a3230'), 1, col('#6c6460'), 1); f.alpha = 0.4; f.fadeIn = 0.2; } else { ps.ramp(FIREHOT, 2.2, FIRE, 0.25); f.alpha = 0.9; }
+        m.pt -= 1; const smoke = fire && rnd() < 0.35, f = ps.begin(fire ? SHAPE.PUFF : SHAPE.STAR, !smoke); if (smoke) { ps.ramp(col('#3a3230'), 1, col('#6c6460'), 1); f.alpha = 0.4; f.fadeIn = 0.2; } else if (fire) { ps.ramp(FIREHOT, 2.2, FIRE, 0.25); f.alpha = 0.9; } else ps.ramp(WHITE, 2.6, C, 1);
         f.x = x + rnds(5 * big); f.y = y + rnds(5 * big); f.z = z + rnds(5 * big); f.vx = rnds(20); f.vz = rnds(20); f.vy = rr(0, 30); f.life = smoke ? rr(0.5, 0.8) : rr(0.25, 0.45); f.s0 = 10 * big; f.s1 = smoke ? 22 * big : 3; ps.put();
       }
     }
@@ -463,27 +471,28 @@ export class FxLayer {
   drawZones(g, dt, time) {
     const Z = g.zones, D = this.decals, S = this.sprites, ps = this.ps, list = this.zlist;
     if (Z) for (let i = 0; i < Z.length; i++) {
-      const z = Z[i]; if (!z || !(z.r > 0)) continue;
+      const z = Z[i]; if (!z || z.dead || !(z.r > 0)) continue;
       let st = this.zstate.get(z);
       if (!st) { st = { type: z.type, x: z.x, y: z.y, r: z.r, stamp: 0, pt: 0, sd: rnd() * 100, age: 0, tid: z.t?.id || 0 }; this.zstate.set(z, st); list.push(st); }
       st.stamp = this.frame; st.x = z.x; st.y = z.y; st.r = z.r; st.age += dt;
-      const max = z.max || 4, life = z.life ?? max, inK = smooth(Math.min(1, Math.min(st.age, max - life + 0.0001 > st.age ? st.age : max - life) / 0.3 + (st.age > 0.3 ? 1 : 0))), outK = Math.min(1, Math.max(0, life) / 0.3);
-      const vis = Math.min(inK, outK), r = z.r;
+      const max = z.max || 4, life = z.life ?? max, inK = smooth(Math.min(1, st.age / 0.3)), outK = Math.min(1, Math.max(0, life) / 0.3);
+      const vis = Math.min(inK, outK) * (z.on === false ? 0.3 : 1); let r = z.r;
       switch (z.type) {
         case 'blackhole': {
-          // event horizon ≈ 30 % of the pull radius; it breathes slowly and swells as the hole nears collapse
-          const pulse = 1 + 0.05 * Math.sin(time * 5 + st.sd) + 0.16 * (1 - Math.min(1, life / max)), core = clamp(r * 0.3, 7, 34) * vis * pulse, h = 10 + core, c = VOIDC;
-          D.push(DECAL.GLOW, z.x, z.y, r * 1.05, DARK, 1, 0.001);                         // (keeps instance order stable)
-          D.push(DECAL.DISC, z.x, z.y, r * vis, col('#12021f'), 1, 0.5, 0, 0);            // gravity well: the ground inside the pull radius darkens
-          D.push(DECAL.ACCRETION, z.x, z.y, r * 0.98 * vis, c, 2.1, 0.9 * vis, 0, 1, st.sd);
-          S.push(z.x, h, z.y, core * 5.2, c, 1.5, 0.5 * vis, SHAPE.GLOW);                 // lensed halo
-          S.push(z.x, h, z.y, core * 3.3, col('#ffd9a8'), 2.4, 0.95 * vis, SHAPE.RING, 0, 0.42);   // accretion ring seen edge-on, tilted like the camera sees a flat disc
+          // sim: z.r = crush core, z.pullR = reach of the pull. The horizon breathes slowly and swells as the hole nears collapse.
+          const R = z.pullR || r * 2.2, pulse = 1 + 0.05 * Math.sin(time * 5 + st.sd) + 0.16 * (1 - Math.min(1, life / max)), core = clamp(r * 0.42, 7, 40) * vis * pulse, h = 26 + core, c = VOIDC;   // floats above the slimes it is crushing
+          st.r = R; st.core = core;
+          D.push(DECAL.DISC, z.x, z.y, R * vis, col('#12021f'), 1, 0.42, 0, 0);           // gravity well: the ground inside the pull radius darkens
+          D.push(DECAL.ACCRETION, z.x, z.y, Math.max(r * 1.5, R * 0.62) * vis, c, 1.25, 0.85 * vis, 0, 1, st.sd);
+          S.push(z.x, h, z.y, core * 4.6, c, 1.1, 0.4 * vis, SHAPE.GLOW);                 // lensed halo
+          S.push(z.x, h, z.y, core * 3.4, col('#ffb86b'), 1.7, 0.95 * vis, SHAPE.RING, 0, 0.36);   // accretion ring seen edge-on, tilted like the camera sees a flat disc
           S.push(z.x, h, z.y, core * 2.0, DARK, 1, 1, SHAPE.DOT, 0, 1, false);            // the hole itself: truly black
-          S.push(z.x, h, z.y, core * 2.25, col('#e9c8ff'), 2.2, 0.85 * vis, SHAPE.RING);  // photon ring hugging the horizon
+          S.push(z.x, h, z.y, core * 2.3, col('#d9a8ff'), 1.6, 0.9 * vis, SHAPE.RING);  // photon ring hugging the horizon
+          r = R;
           st.pt += dt * (26 + r * 0.25);
           while (st.pt >= 1) {                                                            // matter spiralling in from the rim
             st.pt -= 1; const f = ps.begin(rnd() < 0.3 ? SHAPE.SPARK : SHAPE.GLOW, true); ps.ramp(c, 2.2, col('#ffe2c2'), 2.6);
-            f.orbit = true; f.x = z.x; f.y = rr(3, 9); f.z = z.y; f.vx = r * rr(0.75, 1.02); f.vy = rnd() * TAU; f.vz = rr(2.6, 4.2); f.grav = (h - 6) / 0.9; f.drag = 0.08;
+            f.orbit = true; f.x = z.x; f.y = rr(3, 9); f.z = z.y; f.vx = r * rr(0.75, 1.02); f.vy = rnd() * TAU; f.vz = rr(2.6, 4.2); f.grav = (h - 6) / 0.85; f.drag = 0.08;
             f.life = rr(0.7, 1.0); f.s0 = rr(3, 5.5); f.s1 = 1.2; f.stretch = 0.02; f.fadeIn = 0.15; ps.put();
           }
           break;
@@ -517,6 +526,16 @@ export class FxLayer {
     }
     // zones that were here last frame and are gone now have ended → collapse / fizzle
     for (let i = list.length - 1; i >= 0; i--) if (list[i].stamp !== this.frame) { const st = list[i]; list[i] = list[list.length - 1]; list.pop(); if (dt > 0) zoneEnd(this, st); }
+  }
+
+  /** Draw calls / triangles this layer submits right now (every batch is exactly one call when visible). */
+  stats() {
+    let calls = 0, tris = 0; const add = (m, n) => { if (m.visible && n > 0) { calls++; tris += n; } };
+    add(this.decals.mesh, this.decals.n * 2); add(this.lines.mesh, this.lines.n * 2); add(this.sprites.mesh, this.sprites.n * 2);
+    add(this.ps.alpha.mesh, this.ps.alpha.cap * 2); add(this.ps.add.mesh, this.ps.add.cap * 2);
+    add(this.text.num.mesh, this.text.num.geo.instanceCount * 2); add(this.text.rew.mesh, this.text.rew.geo.instanceCount * 2); add(this.overlay, 2);
+    for (const k of MESH_KEYS) { const b = this.meshes[k], g = b.mesh.geometry; add(b.mesh, b.n * (g.index ? g.index.count : g.attributes.position.count) / 3); }
+    return { calls, tris: Math.round(tris), numbers: this.text.alive, lights: this.lights.l.length };
   }
 
   dispose() {

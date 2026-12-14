@@ -24,7 +24,7 @@ export const dtypeChip = (d) => (DTYPE[d] ? h('span.tag.dt', h('i', { style: { b
 export const stars = (n, max = 5) => h('span.stars', { 'aria-label': `Level ${n} of ${max}` }, Array.from({ length: max }, (_, i) => h('i' + (i < n ? '.on' : ''), '★')));
 const short = (v) => (v >= 1e4 ? fmt(v) : v >= 100 ? String(Math.round(v)) : String(+v.toFixed(1)));
 
-const pct = (v) => Math.round(v * 100) + '%', plusPct = (v) => '+' + pct(v), int = (v) => String(Math.round(v)), dec = (v) => String(+v.toFixed(1)), sec = (v) => +v.toFixed(1) + 's';
+const pct = (v) => Math.round(v * 100) + '%', plusPct = (v) => (v < 0 ? '−' + pct(-v) : '+' + pct(v)), int = (v) => String(Math.round(v)), dec = (v) => String(+v.toFixed(1)), sec = (v) => +v.toFixed(1) + 's';
 /** [stat key, label, formatter] in display priority. `rate` is seconds between attacks, shown as attacks per second. */
 const STATS = [
   ['dmg', 'Damage', dec], ['rate', 'Attacks per second', (v) => (1 / v).toFixed(2)], ['range', 'Range', (v) => (v >= 2000 ? 'Whole map' : int(v))], ['pierce', 'Pierce', int],
@@ -39,6 +39,8 @@ const STATS = [
   ['holes', 'Singularities', int], ['pull', 'Pull strength', int], ['impact', 'Impact shockwave', pct], ['execute', 'Executes below', pct],
 ];
 const NO_RATE = ['farm', 'support'];
+/** For these kinds `rate` is not an attack speed: a damage tick (Inferno) or the pause between singularities (Void). */
+const RATE_AS = { siegebeam: (v) => ['Damage ticks per second', (1 / v).toFixed(1)], vortex: (v) => ['Singularity every', sec(v)] };
 const FLAGS = { detect: 'Sees Phase slimes', ap: 'Pierces armour', homing: 'Homing shots', brittle: 'Makes targets brittle', strip: 'Strips Phase and Regen', bossSlow: 'Slows behemoths',
   bossKnock: 'Pushes behemoths', grantDetect: 'Allies see Phase slimes', buffAp: 'Allies pierce armour', global: 'Reaches the whole map', mBoom: 'Minions explode', sniper: 'Reaches the whole map', line: 'Hits everything in a line' };
 
@@ -48,7 +50,8 @@ export function statRows(s, max = 6) {
   for (const [k, label, f] of STATS) {
     const v = s[k]; if (typeof v !== 'number' || !v) continue;
     if (k === 'rate' && NO_RATE.includes(s.kind)) continue;
-    if (k === 'range' && s.sniper) { out.push([label, 'Whole map']); continue; }
+    if (k === 'rate' && RATE_AS[s.kind]) { out.push(RATE_AS[s.kind](v)); continue; }
+    if (k === 'range' && (s.sniper || s.global)) { out.push([label, 'Whole map']); continue; }
     if (k === 'pierce' && (v <= 1 || NO_RATE.includes(s.kind))) continue;
     if (k === 'count' && v <= 1) continue;
     out.push([label, f(v)]); if (out.length >= max) break;
@@ -64,7 +67,8 @@ export function upgradeDeltas(base, mods) {
     const a = base[k] || 0, b = after[k] || 0;
     if (a === b || typeof b !== 'number' || typeof a !== 'number') continue;
     if (k === 'rate' && (NO_RATE.includes(after.kind) || !a || !b)) continue;
-    nums.push({ label, from: a ? f(a) : null, to: f(b), better: k === 'rate' ? b < a : b > a });
+    const ra = k === 'rate' && RATE_AS[after.kind];
+    nums.push({ label: ra ? ra(b)[0] : label, from: a ? (ra ? ra(a)[1] : f(a)) : null, to: ra ? ra(b)[1] : f(b), better: k === 'rate' ? b < a : b > a });
   }
   if (after.dtype !== base.dtype && DTYPE[after.dtype]) flags.push(`${DTYPE[after.dtype][0]} damage`);
   if (after.kind !== base.kind) flags.push(`Becomes: ${kindLabel(after.kind)}`);
@@ -129,7 +133,7 @@ export class TowerPanel {
     if (roster) side.append(masteryRow(hud.profile, def.id, g.session.mastery[def.id] || 0));
     if (t.hero) side.append(h('div.hero-xp', h('span', `Hero XP ${Math.floor(t.xp)} / ${heroXpFor(t.level)}`), bar(t.level >= 20 ? 1 : t.xp / heroXpFor(t.level), '#80deea')), h('p.hint', t.hero.lore));
 
-    if ((['proj', 'beam', 'mortar', 'aoe', 'siegebeam'].includes(s.kind) && s.range < 2000) || s.sniper) {
+    if ((['proj', 'beam', 'mortar', 'aoe', 'siegebeam', 'vortex'].includes(s.kind) && s.range < 2000) || s.sniper || s.global) {
       side.append(h('div.field', h('label', 'Targets'), seg(TARGET_MODES.map((m, i) => ({ v: i, label: m[0].toUpperCase() + m.slice(1) })), t.target, (v) => { t.target = v; R.sig = this.sig(t); }, 'target')));
     }
 

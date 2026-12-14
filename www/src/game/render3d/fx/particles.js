@@ -37,7 +37,7 @@ float fxShape(float t, vec2 uv, float sd, float k, inout vec3 c){
   else if (t < 8.5) { a = smoothstep(1.0, 0.55, r); }                                                     // crisp dot
   else if (t < 9.5) { a = smoothstep(0.17, 0.0, abs(r - 0.8)) * 0.9 + (1.0 - smoothstep(0.0, 0.8, r)) * 0.16 // bubble: rim + sheen
     + smoothstep(0.26, 0.06, length(uv - vec2(-0.34, 0.4))) * 0.85; a = min(a, 1.0) * step(r, 1.0); }
-  else if (t < 10.5) { float g = max(0.0, 1.0 - r); a = g * g * (0.35 + 0.16 / (r + 0.16)); c += vec3(1.0) * smoothstep(0.35, 0.0, r) * 0.8; } // flare: glow with a white-hot centre
+  else if (t < 10.5) { float g = max(0.0, 1.0 - r); a = g * g * (0.35 + 0.16 / (r + 0.16)); c += vec3(1.0) * smoothstep(0.3, 0.0, r) * 0.5; } // flare: glow with a white-hot centre
   else { float an = atan(uv.y, uv.x); float ray = 0.55 + 0.45 * sin(an * 6.0 + sd * 40.0) * sin(an * 9.0 - sd * 17.0); // muzzle / impact flash: ragged star
     float g = max(0.0, 1.0 - r / (0.45 + 0.55 * ray)); a = g * g; c += vec3(1.0) * g * g * g; }
   return a;

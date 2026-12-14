@@ -141,7 +141,7 @@ export class Hud {
   showTip(el, def, cost) {
     const g = this.game, tip = clear(this.el.tip), m = matchups(def), short = cost - (g.sandbox ? cost : g.wallet);
     const cat = def.hero ? 'Hero' : CATEGORIES.find((c) => c.id === def.cat)?.name;
-    tip.append(
+    tip.append(...[
       h('div.tip-head', h('span.tip-em', { style: { '--tc': def.color } }, def.emoji), h('div', h('b', def.name), h('small', cat, h('span', kindLabel(def.kind)))), h('span.tip-cost' + (short > 0 ? '.poor' : ''), '$' + fmt(cost))),
       h('p', def.desc),
       h('div.tip-stats', statRows(def, 4).map(([k, v]) => h('div.st', h('span', k), h('b', v)))),
@@ -149,7 +149,7 @@ export class Hud {
       m.good.length ? h('p.tip-line.good', h('b', 'Good against '), m.good.join(', ')) : null,
       m.weak.length ? h('p.tip-line.weak', h('b', 'Struggles with '), m.weak.join(', ')) : null,
       def.hero ? null : masteryRow(this.profile, def.id, g.session.mastery[def.id] || 0),
-      short > 0 ? h('p.tip-line.need', `$${fmt(short)} short`) : null);
+      short > 0 ? h('p.tip-line.need', `$${fmt(short)} short`) : null].filter(Boolean));
     tip.classList.remove('hidden');
     const r = el.getBoundingClientRect(), s = this.el.side.getBoundingClientRect();
     tip.style.right = `${window.innerWidth - s.left + 8}px`;

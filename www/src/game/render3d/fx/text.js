@@ -90,8 +90,8 @@ export class FloatingText {
     if (crit) this.glyph(16);
     this.gl[this.go] = this.gn;
     const mag = Math.min(7, Math.log10(dmg + 1) * 2.1);
-    f[o] = x + rnds(5); f[o + 1] = y; f[o + 2] = z + rnds(4); f[o + 3] = 0; f[o + 4] = crit ? 1.0 : 0.72; f[o + 5] = rnds(crit ? 9 : 16); f[o + 6] = crit ? 54 : 44 + rnds(6);
-    f[o + 7] = (12 + mag + (big ? 2 : 0)) * (crit ? 1.55 : 1);
+    f[o] = x + rnds(crit ? 12 : 6); f[o + 1] = y + (crit ? rnds(8) : 0); f[o + 2] = z + rnds(4); f[o + 3] = 0; f[o + 4] = crit ? 1.0 : 0.72; f[o + 5] = rnds(crit ? 9 : 16); f[o + 6] = crit ? 54 : 44 + rnds(6);
+    f[o + 7] = (15 + mag + (big ? 2 : 0)) * (crit ? 1.45 : 1);
     const c = crit ? col('#ffd23f') : elem(dtype), w = crit ? 0 : 0.35; f[o + 8] = c.r + (1 - c.r) * w; f[o + 9] = c.g + (1 - c.g) * w; f[o + 10] = c.b + (1 - c.b) * w; f[o + 11] = crit ? 1 : 0;
     return true;
   }

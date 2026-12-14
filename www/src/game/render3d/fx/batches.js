@@ -45,11 +45,11 @@ void main(){
   if (d >= 1.0) discard;
   float g = 1.0 - d, glow = g * g, core = smoothstep(vPar.y, vPar.y * 0.4, d), occ = 0.0;
   vec3 c;
-  if (vPar.x < 0.5) c = vCol.rgb * glow + mix(vCol.rgb, vec3(1.0), 0.8) * core * 1.7;                       // energy: tinted halo, white core
+  if (vPar.x < 0.5) c = vCol.rgb * glow * 0.85 + mix(vCol.rgb, vec3(1.0), 0.6) * core * 1.1;                       // energy: tinted halo, white core
   else if (vPar.x < 1.5) {                                                                                // flame: turbulence scrolling away from the nozzle
     float n = fbm(vec2(vL.x * 0.07 - uTime * 11.0, vL.y * 1.4 + vPar.z * 9.0));
-    glow *= smoothstep(0.15, 0.75, n + g * 0.6) * 1.5; core *= 0.55 + n * 0.9;
-    c = vCol.rgb * glow + vec3(1.0, 0.92, 0.7) * core * 1.8;
+    glow *= smoothstep(0.15, 0.75, n + g * 0.6) * 1.4; core *= 0.4 + n * 0.7;
+    c = vCol.rgb * glow + vec3(1.0, 0.8, 0.45) * core * 0.9;
   } else if (vPar.x < 2.5) { c = vCol.rgb * glow * (1.0 - core) * 1.6; occ = core * 0.92; }                 // void: dark heart, violet sheath
   else c = vCol.rgb * g * (0.6 + 0.4 * g);                                                                // trail: plain soft ribbon
   float a = vCol.a;

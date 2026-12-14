@@ -27,6 +27,7 @@
  *              beams (targets held at once), pool (seconds between molten pools), poolR, poolLife, lance (line pierce share)
  *   vortex:    rate = seconds between singularities, holes (max open), holeR (crush core), pullR, pull (px/s),
  *              holeLife, crushRate, implode (collapse blast, damage multiple), execute (HP share)
+ *   aim: default targeting mode for a new tower (e.g. 'strong'); boss may be negative (weak against behemoths).
  *   Stat names must not end in a capital X — that suffix means "multiply" in upgrade mods.
  *
  * UPGRADE MODS: numeric values ADD (`pierce: 2`), keys ending in X MULTIPLY (`rateX: 0.8`),
@@ -406,40 +407,40 @@ export const TOWERS = [
   // Mid/late-game centrepieces. One linear upgrade track (Mk I–V), no crosspaths, so each one is
   // deliberately lopsided: see docs/BALANCING.md "Siege towers" for what each is best and worst against.
   { id: 'arcane', name: 'Arcane Obliterator', emoji: '☄️', color: '#a77bff', cat: 'siege', cost: 1400, levels: true,
-    desc: 'A rune-carved mortar lobbing unstable arcane shells. Wide blasts throw slimes back down the road — slow to land, so fast loners slip past.',
-    kind: 'mortar', range: 250, rate: 2.2, dmg: 3, pierce: 40, splash: 60, dtype: 'magic', count: 1, delay: 0.7, knock: 14,
+    desc: 'A rune-carved mortar lobbing unstable arcane shells. Wide blasts throw slimes back down the road — slow to land, and behemoths shrug off a third of it.',
+    kind: 'mortar', range: 250, rate: 2.2, dmg: 4, pierce: 40, splash: 60, dtype: 'magic', count: 1, delay: 0.7, knock: 14, boss: -0.35,
     paths: [
       P('Mark', [
-        ['Wide Bore', 1600, { dmg: 2, splash: 16, knock: 6 }, 'Mk II · A wider bore throws a heavier shell: +2 damage, a larger blast and a harder shove.'],
-        ['Echo Charge', 3800, { dmg: 4, echo: 0.6 }, 'Mk III · Every shell detonates twice: a second, wider ring hits for 60% damage.'],
-        ['Concussion Rune', 8500, { dmg: 11, splash: 8, ap: true, shock: 0.6 }, 'Mk IV · A shockwave rolls out past the blast and staggers slimes for 0.6s. Shells now pierce armor.'],
-        ['Cataclysm', 24000, { dmg: 25, rateX: 0.8, meteorEvery: 4, meteorMul: 6, meteorR: 150, ability: { id: 'meteorstorm', name: 'Meteor Storm', cd: 60, n: 8, dur: 3.2, dmg: 700, r: 130 } },
+        ['Wide Bore', 1600, { dmg: 3, splash: 16, knock: 6 }, 'Mk II · A wider bore throws a heavier shell: +3 damage, a larger blast and a harder shove.'],
+        ['Echo Charge', 3800, { dmg: 7, echo: 0.6 }, 'Mk III · Every shell detonates twice: a second, wider ring hits for 60% damage.'],
+        ['Concussion Rune', 8500, { dmg: 16, splash: 8, ap: true, shock: 0.6 }, 'Mk IV · A shockwave rolls out past the blast and staggers slimes for 0.6s. Shells now pierce armor.'],
+        ['Cataclysm', 24000, { dmg: 30, rateX: 0.8, meteorEvery: 4, meteorMul: 6, meteorR: 150, ability: { id: 'meteorstorm', name: 'Meteor Storm', cd: 60, n: 8, dur: 3.2, dmg: 450, r: 130 } },
           'Mk V · Every 4th shot calls a meteor for 6× damage in a huge radius. Ability: Meteor Storm rains 8 meteors on the thickest packs.'],
       ]),
     ] },
 
   { id: 'nexus', name: 'Tesla Nexus', emoji: '⛈️', color: '#fff27a', cat: 'siege', cost: 1700, levels: true,
     desc: 'A capacitor spire whose lightning jumps from slime to slime and locks them in place. Thin against armor and single giants.',
-    kind: 'beam', range: 165, rate: 1.0, dmg: 2, chain: 4, chainR: 95, dtype: 'energy',
+    kind: 'beam', range: 165, rate: 1.0, dmg: 2, chain: 4, chainR: 95, dtype: 'energy', boss: -0.3,
     paths: [
       P('Mark', [
-        ['Twin Capacitors', 1900, { dmg: 1, chain: 3, stun: 0.2 }, 'Mk II · +1 damage, 3 more jumps, and every strike stuns for 0.2s.'],
-        ['Forked Arcs', 4400, { dmg: 2, chain: 1, fork: 2 }, 'Mk III · Each struck slime forks two side-bolts into its neighbours for half damage.'],
-        ['Static Field', 9500, { dmg: 5, chain: 2, rangeX: 1.1, field: 0.4, fieldR: 0.55 }, 'Mk IV · A standing static field around the spire shocks and slows everything inside it twice a second.'],
-        ['Storm Lord', 26000, { dmg: 12, chain: 10, rateX: 0.7, storm: 2.5, stormRate: 0.6, ability: { id: 'tempest', name: 'Tempest', cd: 55, dur: 6, mul: 4, rate: 0.1 } },
+        ['Twin Capacitors', 1900, { dmg: 2, chain: 3, stun: 0.2 }, 'Mk II · +2 damage, 3 more jumps, and every strike stuns for 0.2s.'],
+        ['Forked Arcs', 4400, { dmg: 3, chain: 1, fork: 2 }, 'Mk III · Each struck slime forks two side-bolts into its neighbours for half damage.'],
+        ['Static Field', 9500, { dmg: 6, chain: 2, rangeX: 1.1, field: 0.4, fieldR: 0.55 }, 'Mk IV · A standing static field around the spire shocks and slows everything inside it twice a second.'],
+        ['Storm Lord', 26000, { dmg: 12, chain: 10, rateX: 0.7, storm: 2.5, stormRate: 0.6, ability: { id: 'tempest', name: 'Tempest', cd: 55, dur: 6, mul: 2.5, rate: 0.1 } },
           'Mk V · Lightning falls from the sky on random slimes in range for 2.5× damage. Ability: Tempest strikes the whole field for 6s.'],
       ]),
     ] },
 
   { id: 'inferno', name: 'Inferno Forge', emoji: '🌋', color: '#ff6a1f', cat: 'siege', cost: 1900, levels: true,
     desc: 'A furnace with a focusing nozzle. Its beam burns hotter the longer it holds one target — a behemoth killer that swarms simply outnumber.',
-    kind: 'siegebeam', range: 150, rate: 0.2, dmg: 0.6, pierce: 1, dtype: 'fire', ap: true, boss: 0.5, dot: 2, dotT: 3, ramp: 4, rampT: 4, beams: 1,
+    kind: 'siegebeam', aim: 'strong', range: 150, rate: 0.2, dmg: 0.6, pierce: 1, dtype: 'fire', ap: true, boss: 0.5, dot: 2, dotT: 3, ramp: 4, rampT: 4, beams: 1,
     paths: [
       P('Mark', [
         ['Bellows', 2100, { dmg: 0.4, ramp: 1, rampT: -1.2, dot: 2 }, 'Mk II · Hotter fire: reaches 6× damage instead of 5×, and gets there 30% sooner. Stronger burn.'],
-        ['Split Nozzle', 4800, { dmg: 0.6, beams: 1, rangeX: 1.1 }, 'Mk III · The beam splits: a second stream holds the next-toughest slime at 60% power.'],
-        ['Slag Tap', 10500, { dmg: 1.6, dot: 4, pool: 1.2, poolR: 34, poolLife: 4 }, 'Mk IV · Molten slag pools on the road under the target and burns ground slimes that cross it.'],
-        ['Solar Lance', 28000, { dmg: 3.8, rangeX: 1.25, boss: 1, dot: 12, lance: 0.7, ability: { id: 'meltdown', name: 'Meltdown', cd: 60, dur: 8, mul: 2 } },
+        ['Split Nozzle', 4800, { dmg: 1.0, beams: 1, rangeX: 1.1 }, 'Mk III · The beam splits: a second stream holds the next-toughest slime at 60% power.'],
+        ['Slag Tap', 10500, { dmg: 2.5, dot: 4, pool: 1.2, poolR: 34, poolLife: 4 }, 'Mk IV · Molten slag pools on the road under the target and burns ground slimes that cross it.'],
+        ['Solar Lance', 28000, { dmg: 5.5, rangeX: 1.25, boss: 1, dot: 12, lance: 0.7, ability: { id: 'meltdown', name: 'Meltdown', cd: 60, dur: 8, mul: 2 } },
           'Mk V · The beam becomes a lance that sears every slime in its line for 70% damage. Ability: Meltdown — instant full heat and double damage for 8s.'],
       ]),
     ] },

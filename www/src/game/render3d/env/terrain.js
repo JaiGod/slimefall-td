@@ -83,7 +83,7 @@ export function buildTerrain({ env, th, tileTex, exits, seed, low, emissiveTile 
   // tints are relative to the tile's base colour (the tile already carries th.grass)
   const base = col(th.grass), slope = col(env.slope), high = col(env.high), deep = env.liquid ? col(env.liquid.deep) : null;
   const rel = (c) => [Math.min(4, c.r / Math.max(0.004, base.r)), Math.min(4, c.g / Math.max(0.004, base.g)), Math.min(4, c.b / Math.max(0.004, base.b))];
-  const rSlope = rel(slope), rHigh = rel(high), rDeep = deep ? rel(deep) : null, nrm = geo.attributes.normal.array;
+  const rShal = th.water ? rel(col('#35b4f0')) : null, rSlope = rel(slope), rHigh = rel(high), rDeep = deep ? rel(deep) : null, nrm = geo.attributes.normal.array;
   const top = Math.max(60, Math.abs(T.north || 0) * 1.15), liqY = env.liquid ? env.liquid.y : -1e9;
   for (let k = 0; k < vx * vz; k++) {
     const x = pos[k * 3], h = pos[k * 3 + 1], z = pos[k * 3 + 2], ny = nrm[k * 3 + 1];
@@ -95,6 +95,10 @@ export function buildTerrain({ env, th, tileTex, exits, seed, low, emissiveTile 
     if (island) { const band = 0.78 + 0.3 * noise2(x / 300, h / 26, seed + 2) + 0.1 * Math.sin(h / 9); const k2 = smooth(20, 60, -h); r *= mix(1, band, k2); g *= mix(1, band, k2); b *= mix(1, band, k2); }  // strata
     else { const up = smooth(top * 0.45, top, h) * (0.4 + 0.6 * ny); r = mix(r, rHigh[0], up); g = mix(g, rHigh[1], up); b = mix(b, rHigh[2], up); }
     if (rDeep) { const wet = smooth(liqY + 3, liqY - 16, h); r = mix(r, rDeep[0], wet * 0.8); g = mix(g, rDeep[1], wet * 0.8); b = mix(b, rDeep[2], wet * 0.8); }
+    if (rShal && z > H * 0.68) {                       // continue the field's painted shallows out to where the real sea takes over
+      const u = (z - H * 0.68) / (H * 0.32), a = u >= 1 ? 0.72 : u < 0.35 ? (u / 0.35) * 0.3 : 0.3 + ((u - 0.35) / 0.65) * 0.42;
+      r = mix(r, rShal[0], a); g = mix(g, rShal[1], a); b = mix(b, rShal[2], a);
+    }
     colr[k * 3] = r; colr[k * 3 + 1] = g; colr[k * 3 + 2] = b;
     haze[k] = island ? smooth(60, T.drop * 0.9, -h) * 0.85 : smooth(env.hazeFrom, env.hazeTo, d);
   }
@@ -130,7 +134,7 @@ export function buildAprons(exits, th, env) {
   exits.forEach((e, i) => {
     const nx = -e.dz, nz = e.dx, o = i * 4;
     pos.push(e.x - nx * hw, 0.25, e.z - nz * hw, e.x + nx * hw, 0.25, e.z + nz * hw, e.x - nx * hw + e.dx * L, 0.25, e.z - nz * hw + e.dz * L, e.x + nx * hw + e.dx * L, 0.25, e.z + nz * hw + e.dz * L);
-    uv.push(0, 1, 1, 1, 0, 0, 1, 0); idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
+    uv.push(0, 1, 1, 1, 0, 0, 1, 0); idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
   });
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
@@ -152,8 +156,8 @@ const LIQUID_FRAG = /* glsl */`
     vec3 c;
     if (uLava > 0.5) {                                             // cooled crust plates drifting on a bright melt
       float crust = smoothstep(0.16, 0.42, n), seam = smoothstep(0.2, 0.0, abs(n - 0.3));
-      c = mix(uColor * 2.6 + uFoam * seam * 1.6, uDeep * 0.5, crust);
-      c += uFoam * 2.2 * smoothstep(0.35, 1.0, vShore) * (0.7 + 0.3 * sin(uTime * 1.7 + vW.x * 0.05));
+      c = mix(uColor * 1.5 + uFoam * seam * 0.9, uDeep * 0.45, crust);
+      c += uFoam * 1.1 * smoothstep(0.35, 1.0, vShore) * (0.7 + 0.3 * sin(uTime * 1.7 + vW.x * 0.05));
     } else {
       c = mix(uDeep, uColor, smoothstep(0.08, 0.5, n) * 0.75 + vShore * 0.5);
       float glint = smoothstep(0.52, 0.6, a * b * 3.2);            // sun glitter where two swells cross

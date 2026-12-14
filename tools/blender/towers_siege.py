@@ -185,6 +185,7 @@ def build_arcane():
         a = i * PI / 2
         glows += rune(i, 0.115, B, (math.cos(a) * 0.835, math.sin(a) * 0.835, 0.32), (0, -0.245, a), material='crystal_void', w=0.045)
     fuse(glows, 'runes', glow=0.9)
+    caps = grp('caps', B, lv_max=2)
     ob = grp('obelisks', B, lv_min=3)
     tips = grp('tips', B, lv_min=3, lv_max=3, bob=0.04, bob_speed=2.0)
     sad = grp('saddles', B, lv_min=4)
@@ -192,7 +193,7 @@ def build_arcane():
         a = PI / 4 + i * PI / 2; ca, sa = math.cos(a), math.sin(a); x, y = ca * 0.82, sa * 0.82
         box((0.3, 0.32, 0.6), 'basalt', bevel=0.04, taper=0.84, parent=B, loc=(x, y, 0.3), rot=(0, 0, a))
         box((0.32, 0.35, 0.08), 'brass', bevel=0, parent=B, loc=(x, y, 0.2), rot=(0, 0, a))               # strap tying the post to the plinth
-        prism(4, 0.18, 0.13, 'brass', r_top=0.03, bevel=0, parent=B, loc=(x, y, 0.6), rot=(0, 0, a + PI / 4), lv_max=2, name='cap')
+        prism(4, 0.18, 0.13, 'brass', r_top=0.03, bevel=0, parent=caps, loc=(x, y, 0.6), rot=(0, 0, a + PI / 4))
         # L3+: rune obelisk with a violet charge seam, a crystal hovering at its tip
         prism(4, 0.18, 0.08, 'brass', r_top=0.16, bevel=0, parent=ob, loc=(x, y, 0.6), rot=(0, 0, a + PI / 4))
         prism(4, 0.15, 0.56, 'basalt', r_top=0.08, bevel=0.015, parent=ob, loc=(x, y, 0.68), rot=(0, 0, a + PI / 4))
@@ -292,12 +293,464 @@ def build_arcane():
         return g
 
     arming_ring('ring_a', 1.16, 0.5, 1.1, 4, 0.045, lv_max=1)
-    arming_ring('ring_b', 1.36, 0.64, 1.1, 4, 0.05, lv_min=2)
+    arming_ring('ring_b', 1.32, 0.58, 1.1, 4, 0.05, lv_min=2)
     arming_ring('ring_c', 1.66, 0.4, -1.7, 3, 0.045, lv_min=3)
     m.export(OUT); return stats('arcane')
 
 
-BUILDERS = {'arcane': build_arcane}
+# ═════════════════════════ RAILGUN BASTION ═════════════════════════
+def build_bastion():
+    """Railgun Bastion — a fortress-mounted kinetic cannon.
+
+    What it is: a small star fort (square basalt keep, four arrowhead corner bastions) carrying an armoured
+    barbette; on its roller race turns a steel gun house with the weapon: two parallel rails clamped in brass
+    yokes, the cyan arc gap glowing between them. There is no powder — capacitor jars on the roof dump their
+    charge into the rails, the slug leaves flat and fast, and the whole rail pack slides back in the house.
+    The back of the house overhangs as a counterweight, as on any real turret.
+
+      L1  piercing slug — short rail pack, two capacitor jars, a commander's cupola and a signal mast
+      L2  higher crit — a stereoscopic rangefinder bar across the roof (wide optics = precise fire), longer rails,
+          four jars
+      L3  impact shockwave — heavy rail pack with recoil cylinders and a muzzle brake; bolted steel plate on
+          the keep; a taller fire-control mast
+      L4  damage grows with every pierce — three accelerator hoops along the rails, big capacitor drums on
+          both flanks of the house, mast raised again
+      L5  global range — the "orbital relay": a monstrous rail pack with four hoops, an armoured capacitor
+          bustle and a relay dish with a charged focus orb that spots targets anywhere on the field
+    """
+    m = Model('bastion'); B = m.base
+    prism(4, 0.97, 0.16, 'stone_dark', r_top=0.95, parent=B, rot=(0, 0, PI / 4))
+    prism(4, 0.9, 0.38, 'basalt', r_top=0.8, bevel=0.04, parent=B, loc=(0, 0, 0.14), rot=(0, 0, PI / 4))
+    for i in range(4):                                         # arrowhead corner bastions with brass caps
+        a = PI / 4 + i * PI / 2; x, y = math.cos(a) * 0.73, math.sin(a) * 0.73
+        prism(4, 0.27, 0.68, 'basalt', r_top=0.21, bevel=0.03, parent=B, loc=(x, y, 0), rot=(0, 0, PI / 4))
+        prism(4, 0.23, 0.07, 'brass', r_top=0.21, bevel=0, parent=B, loc=(x, y, 0.68), rot=(0, 0, PI / 4))
+        prism(4, 0.17, 0.14, 'stone_dark', r_top=0.04, bevel=0, parent=B, loc=(x, y, 0.75), rot=(0, 0, PI / 4))
+    prism(8, 0.63, 0.52, 'basalt', r_top=0.57, bevel=0.03, parent=B, loc=(0, 0, 0.5), rot=(0, 0, PI / 8), name='barbette')
+    band(0.6, 0.64, 0.7, 0.79, 'brass', segs=8, parent=B, rot=(0, 0, PI / 8))
+    band(0.48, 0.6, 1.0, 1.06, 'steel', segs=16, parent=B, name='race')
+    arm = grp('keep_armour', B, lv_min=3)                      # L3+: plate bolted over the keep walls
+    for i in range(4):
+        a = i * PI / 2; ca, sa = math.cos(a), math.sin(a)
+        box((0.07, 0.62, 0.34), 'steel', bevel=0.015, parent=arm, loc=(ca * 0.625, sa * 0.625, 0.33), rot=(0, -0.25, a))
+        for dy in (-0.22, 0.22): prism(6, 0.05, 0.04, 'brass', bevel=0, parent=arm, loc=(ca * 0.665 - sa * dy, sa * 0.665 + ca * dy, 0.36), rot=(0, PI / 2 - 0.25, a))
+
+    T = m.make_turret(1.06)
+    house = [(-0.78, 0.0), (0.2, 0.0), (0.34, 0.2), (0.1, 0.66), (-0.62, 0.66), (-0.78, 0.44)]
+    plate(house, 0.82, 'steel', bevel=0.035, parent=T, rot=(PI / 2, 0, 0), name='house')
+    box((0.12, 0.46, 0.36), 'dark_steel', bevel=0.02, parent=T, loc=(0.25, 0, 0.36), rot=(0, 0.48, 0))        # mantlet
+    for s in (-1, 1):                                          # brass edge strips: the house is plate riveted to a frame
+        beam((0.34, s * 0.415, 0.2), (0.1, s * 0.415, 0.66), 0.05, 'brass', bevel=0, parent=T)
+        beam((0.1, s * 0.415, 0.665), (-0.62, s * 0.415, 0.665), 0.05, 'brass', bevel=0, parent=T)
+    lathe([(0.19, 0), (0.2, 0.08), (0.15, 0.17), (0.05, 0.2)], 'brass', segs=10, parent=T, loc=(-0.1, -0.17, 0.66), name='cupola')
+    box((0.1, 0.16, 0.05), 'glow_plasma', bevel=0, parent=T, loc=(0.06, -0.17, 0.75), name='vision_slit')
+
+    def jar(x, y, parent, k=1.0):
+        lathe([(0.1 * k, 0), (0.11 * k, 0.04), (0.11 * k, 0.24 * k), (0.07 * k, 0.29 * k), (0.035, 0.31 * k), (0.035, 0.37 * k)], 'shell_blue', segs=8, parent=parent, loc=(x, y, 0.66))
+        band(0.105 * k, 0.125 * k, 0.1 * k, 0.15 * k, 'brass', segs=8, parent=parent, loc=(x, y, 0.66))
+        return sphere(0.055, 'glow_plasma', segs=6, rings=4, parent=parent, loc=(x, y, 0.66 + 0.4 * k))
+    tops = [jar(-0.45, s * 0.28, T) for s in (-1, 1)]
+    fuse(tops, 'jar_tops_1', glow=1.0)
+    j2 = grp('jars2', T, lv_min=2)
+    fuse([jar(-0.45, s * 0.095, j2) for s in (-1, 1)], 'jar_tops_2', glow=1.0)
+    rf = grp('rangefinder', T, lv_min=2)                       # L2+: stereoscopic rangefinder
+    tube([(0.0, -0.66, 0.82), (0.0, 0.66, 0.82)], 0.07, 'steel', parent=rf, sides=8)
+    box((0.16, 0.2, 0.12), 'steel', bevel=0.015, parent=rf, loc=(0.0, 0.1, 0.72))
+    for s in (-1, 1):
+        box((0.2, 0.14, 0.18), 'brass', bevel=0.02, parent=rf, loc=(0.02, s * 0.66, 0.82))
+        box((0.03, 0.09, 0.1), 'glow_plasma', bevel=0, parent=rf, loc=(0.125, s * 0.66, 0.82))
+    # masts: signal mast (L1–2), fire-control mast with yards (L3–4), raised again at L4
+    ma = grp('mast_a', T, lv_max=2)
+    tube([(-0.2, 0.26, 0.66), (-0.2, 0.26, 1.2)], 0.03, 'steel', parent=ma, sides=5, r_end=0.02)
+    crystal(0.05, 0.14, 'brass', sides=4, parent=ma, loc=(-0.2, 0.26, 1.18))
+    mb = grp('mast_b', T, lv_min=3, lv_max=4)
+    tube([(-0.2, 0.26, 0.66), (-0.2, 0.26, 1.62)], 0.04, 'steel', parent=mb, sides=6, r_end=0.025)
+    tube([(-0.2, 0.0, 1.3), (-0.2, 0.52, 1.3)], 0.025, 'steel', parent=mb, sides=5)
+    lathe([(0.1, 0), (0.12, 0.03), (0.12, 0.1), (0.05, 0.14)], 'brass', segs=8, parent=mb, loc=(-0.2, 0.26, 1.42))     # crow's-nest director
+    fuse([sphere(0.05, 'glow_plasma', segs=6, rings=4, parent=mb, loc=(-0.2, y, 1.3)) for y in (0.0, 0.52)], 'yard_lamps', glow=0.6)
+    mc = grp('mast_c', T, lv_min=4, lv_max=4)
+    tube([(-0.2, 0.26, 1.6), (-0.2, 0.26, 1.98)], 0.025, 'steel', parent=mc, sides=5)
+    tube([(-0.2, 0.08, 1.78), (-0.2, 0.44, 1.78)], 0.02, 'steel', parent=mc, sides=5)
+    crystal(0.05, 0.16, 'brass', sides=4, parent=mc, loc=(-0.2, 0.26, 1.94))
+    # L4+: capacitor drums slung on both flanks
+    fl = grp('flank_caps', T, lv_min=4); bands = []
+    for s in (-1, 1):
+        xlathe([(0.0, -0.68), (0.13, -0.66), (0.17, -0.6), (0.17, -0.12), (0.13, -0.06), (0.0, -0.04)], 'shell_blue', segs=10, parent=fl, loc=(0, s * 0.56, 0.3))
+        for x in (-0.58, -0.14): xband(0.165, 0.19, x - 0.03, x + 0.03, 'brass', segs=10, parent=fl, loc=(0, s * 0.56, 0.3))
+        bands.append(xband(0.165, 0.185, -0.4, -0.32, 'glow_plasma', segs=10, parent=fl, loc=(0, s * 0.56, 0.3)))
+        box((0.3, 0.1, 0.08), 'steel', bevel=0, parent=fl, loc=(-0.36, s * 0.43, 0.4))
+    fuse(bands, 'drum_glow', glow=1.0)
+    # L5: orbital relay — armoured bustle, lattice mast, dish and focus orb
+    rl = grp('relay', T, lv_min=5)
+    box((0.4, 0.6, 0.46), 'steel', bevel=0.04, parent=rl, loc=(-0.94, 0, 0.3))
+    box((0.42, 0.2, 0.1), 'brass', bevel=0.01, parent=rl, loc=(-0.94, 0, 0.55))
+    for s in (-1, 1): tube([(-0.9, s * 0.24, 0.5), (-0.5, 0, 1.7)], 0.03, 'steel', parent=rl, sides=5)
+    tube([(-0.2, 0.26, 0.66), (-0.5, 0, 1.7)], 0.03, 'steel', parent=rl, sides=5)
+    tube([(-0.5, 0, 1.6), (-0.5, 0, 1.95)], 0.05, 'steel', parent=rl, sides=6)
+    dish = grp('dish', rl, loc=(-0.5, 0, 1.95), rot=(0, rad(-22), 0))
+    lathe([(0.0, 0.02), (0.22, 0.05), (0.4, 0.14), (0.52, 0.28), (0.55, 0.28), (0.42, 0.1), (0.22, 0.0), (0.0, -0.03)], 'steel', segs=14, parent=dish)
+    band(0.52, 0.57, 0.26, 0.3, 'brass', segs=14, parent=dish)
+    for i in range(3):
+        a = i * TAU / 3; tube([(math.cos(a) * 0.45, math.sin(a) * 0.45, 0.22), (0, 0, 0.62)], 0.018, 'brass', parent=dish, sides=4)
+    orb = grp('orb', dish, loc=(0, 0, 0.72), bob=0.04, bob_speed=2.2)
+    sphere(0.15, 'glow_plasma', segs=10, rings=7, parent=orb, glow=1.0, pulse=0.1, name='focus_orb')
+    oring = grp('orb_ring', orb, spin=2.0); torus(0.24, 0.022, 'brass', segs=14, tube=4, parent=oring, arc=0.8)
+
+    E = grp('elev', T, loc=(0.2, 0, 0.36), rot=(0, rad(-5), 0))
+
+    def gun(name, L, wy, hz, gz, clamps, recoil, heavy=0, hoops=0, **lv):
+        """Rail pack: two steel rails, the glowing arc gap between them, brass yokes; +X is the line of fire."""
+        g = grp(name, E, recoil=recoil, **lv)
+        for s in (-1, 1): box((L, wy, hz), 'steel', bevel=0.015, parent=g, loc=(L / 2, 0, s * gz))
+        box((0.12, wy * 0.8, hz * 0.8), 'dark_steel', bevel=0, parent=g, loc=(L + 0.04, 0, gz), rot=(0, 0.5, 0))    # flared rail tips
+        box((0.12, wy * 0.8, hz * 0.8), 'dark_steel', bevel=0, parent=g, loc=(L + 0.04, 0, -gz), rot=(0, -0.5, 0))
+        for i in range(clamps):
+            x = 0.16 + (L - 0.3) * i / max(1, clamps - 1)
+            box((0.08, wy + 0.1, 2 * gz + hz + 0.08), 'brass', bevel=0.012, parent=g, loc=(x, 0, 0))
+        if heavy:
+            for s in (-1, 1):                                  # recoil cylinders + muzzle-brake cheeks
+                tube([(-0.05, s * (wy / 2 + 0.09), 0), (L * 0.5, s * (wy / 2 + 0.09), 0)], 0.05 * heavy, 'steel', parent=g, sides=6)
+                box((0.24, 0.045, 2 * gz + hz + 0.1), 'dark_steel', bevel=0.01, parent=g, loc=(L - 0.08, s * (wy / 2 + 0.05), 0))
+        gl = [box((L - 0.06, wy * 0.42, 2 * gz - hz + 0.01), 'glow_plasma', bevel=0, parent=g, loc=(L / 2, 0, 0))]
+        R = gz + hz + 0.07
+        for i in range(hoops): gl.append(torus(R, 0.032, 'glow_plasma', segs=12, tube=4, parent=g, loc=(0.32 + (L - 0.5) * i / max(1, hoops - 1), 0, 0), rot=(0, PI / 2, 0)))
+        fuse(gl, name + '_arc', glow=1.0)
+        grp('muzzle_' + name[-1], E, loc=(L + 0.1, 0, 0), **lv)
+        return g
+
+    gun('gun_a', 0.74, 0.11, 0.07, 0.085, 2, 0.2, lv_max=1)
+    gun('gun_b', 0.94, 0.11, 0.07, 0.085, 3, 0.22, lv_min=2, lv_max=2)
+    gun('gun_c', 1.04, 0.15, 0.09, 0.11, 3, 0.26, heavy=1, lv_min=3, lv_max=3)
+    gun('gun_d', 1.04, 0.15, 0.09, 0.11, 3, 0.26, heavy=1, hoops=3, lv_min=4, lv_max=4)
+    gun('gun_e', 1.06, 0.2, 0.12, 0.15, 4, 0.34, heavy=1.4, hoops=4, lv_min=5)
+    m.export(OUT); return stats('bastion')
+
+
+# ═════════════════════════ TESLA NEXUS ═════════════════════════
+def build_nexus():
+    """Tesla Nexus — a capacitor spire.
+
+    What it is: a resonant transformer built like the real thing. A fat copper primary spiral sits on ceramic
+    stand-offs round the foot of a fluted ceramic insulator; above it the tightly wound copper secondary rises
+    to a spun-brass toroid that stores the charge until it jumps. A Jacob's ladder on the front and a rotary
+    spark gap on the flank are the switchgear — they are what you see working between shots. It does not aim:
+    the bolt leaves the top electrode in whatever direction the nearest slime is.
+
+      L1  chain of 4 — one coil, one toroid, a discharge ball on a short finial
+      L2  more jumps + stun — a second, smaller toroid stage on a ceramic neck; two Leyden jars for the extra charge
+      L3  forked bolts — three copper discharge horns branch from the top stage, each with its own ball
+      L4  standing static field — three satellite pylons on the hexagon's corners carry a charged ring that
+          circles the spire; a third stage raises the tip
+      L5  Storm Lord — the storm engine: lightning rods on the pylons and a floating charged orb in a turning
+          cage of copper arc rods, drawing strikes out of the sky
+    """
+    m = Model('nexus'); B = m.base
+    prism(6, 1.0, 0.16, 'stone_dark', r_top=0.98, parent=B)
+    prism(6, 0.93, 0.36, 'basalt', r_top=0.8, bevel=0.04, parent=B, loc=(0, 0, 0.14))
+    band(0.3, 0.42, 0.5, 0.56, 'brass', segs=12, parent=B)
+    # primary: 2.5 turns of heavy copper bar on three ceramic stand-offs
+    n = 20; tube([(math.cos(t / 8 * TAU) * (0.68 - 0.17 * t / n), math.sin(t / 10 * TAU) * (0.68 - 0.17 * t / n), 0.6 + 0.2 * t / n) for t in range(n + 1)], 0.05, 'copper', parent=B, sides=4, name='primary')
+    for i in range(3):
+        a = i * TAU / 3 + 0.5; lathe([(0.07, 0.5), (0.09, 0.53), (0.05, 0.6), (0.07, 0.66), (0.04, 0.74)], 'marble', segs=6, parent=B, loc=(math.cos(a) * 0.6, math.sin(a) * 0.6, 0))
+    # insulator, secondary, first toroid
+    lathe([(0.3, 0.5), (0.3, 0.56)] + ridges(0.17, 0.56, 1.08, 4, 0.11) + [(0.19, 1.08), (0.19, 1.12)], 'marble', segs=10, parent=B, name='insulator')
+    lathe([(0.2, 1.12), (0.2, 1.17)] + ridges(0.15, 1.17, 1.74, 7, 0.03, lip=0.9) + [(0.2, 1.74), (0.2, 1.8), (0.1, 1.84)], 'copper', segs=10, parent=B, name='secondary')
+    band(0.19, 0.22, 1.1, 1.18, 'brass', segs=12, parent=B); band(0.19, 0.22, 1.73, 1.81, 'brass', segs=12, parent=B)
+    torus(0.4, 0.13, 'brass', segs=16, tube=6, parent=B, loc=(0, 0, 1.92), name='toroid')
+    lathe([(0.3, 1.9), (0.1, 1.98), (0.1, 2.0)], 'brass', segs=10, parent=B, cap=False)                      # spun dish closing the toroid
+    f1 = grp('finial', B, lv_max=1)
+    lathe([(0.1, 1.98), (0.06, 2.05), (0.035, 2.25)], 'brass', segs=8, parent=f1)
+    sphere(0.1, 'glow_electric', segs=8, rings=6, parent=f1, loc=(0, 0, 2.32), glow=1.0, pulse=0.1, name='ball_1')
+    grp('muzzle_1', B, loc=(0, 0, 2.32), lv_max=1)
+    # Jacob's ladder on the front (-Y faces the camera): the arc climbs the horns
+    jl = grp('ladder', B, loc=(0, -0.78, 0.5))
+    for s in (-1, 1):
+        lathe([(0.07, 0), (0.08, 0.04), (0.05, 0.12), (0.07, 0.16)], 'marble', segs=6, parent=jl, loc=(s * 0.1, 0, 0))
+        tube([(s * 0.1, 0, 0.16), (s * 0.07, 0, 0.36), (s * 0.12, 0, 0.6), (s * 0.27, 0, 0.84)], 0.028, 'copper', parent=jl, sides=5)
+    tube([(-0.1, 0, 0.5), (-0.04, 0, 0.55), (0.02, 0, 0.47), (0.1, 0, 0.52)], 0.03, 'glow_electric', parent=jl, sides=4, name='arc', glow=1.0, bob=0.1, bob_speed=5.0)
+    # rotary spark gap on the flank: studded brass rotor between two fixed electrodes
+    rg = grp('rotary', B, loc=(-0.74, 0.3, 0.5), rot=(0, 0, rad(158)))
+    box((0.2, 0.16, 0.12), 'basalt', bevel=0.02, parent=rg, loc=(0, 0, 0.06))
+    for s in (-1, 1): box((0.05, 0.05, 0.3), 'brass', bevel=0, parent=rg, loc=(0, s * 0.1, 0.25))
+    rot = grp('rotor', rg, loc=(0, 0, 0.33), spin=7.0, spin_axis='Y')
+    gear(6, 0.15, 0.04, 'brass', parent=rot, rot=(PI / 2, 0, 0), tooth=0.3)
+    # L2+: second stage and Leyden jars
+    s2 = grp('stage2', B, lv_min=2)
+    lathe([(0.1, 1.98)] + ridges(0.08, 2.0, 2.3, 2, 0.07) + [(0.1, 2.3), (0.1, 2.34)], 'marble', segs=8, parent=s2)
+    torus(0.29, 0.1, 'brass', segs=14, tube=5, parent=s2, loc=(0, 0, 2.42))
+    lathe([(0.2, 2.4), (0.08, 2.48), (0.05, 2.56), (0.03, 2.72)], 'brass', segs=8, parent=s2)
+    for a in (rad(30), rad(150)):
+        x, y = math.cos(a) * 0.72, math.sin(a) * 0.72
+        lathe([(0.13, 0.5), (0.14, 0.54), (0.14, 0.82), (0.09, 0.9), (0.05, 0.92), (0.05, 1.0)], 'glass', segs=8, parent=s2, loc=(x, y, 0))
+        band(0.135, 0.155, 0.56, 0.74, 'brass', segs=8, parent=s2, loc=(x, y, 0))
+        sphere(0.07, 'brass', segs=6, rings=4, parent=s2, loc=(x, y, 1.03))
+        tube([(x, y, 1.03), (x * 0.6, y * 0.6, 1.2), (x * 0.28, y * 0.28, 1.14)], 0.02, 'copper', parent=s2, sides=4)
+    b2 = grp('ball2', B, lv_min=2, lv_max=3)
+    sphere(0.1, 'glow_electric', segs=8, rings=6, parent=b2, loc=(0, 0, 2.78), glow=1.0, pulse=0.1, name='ball_2')
+    grp('muzzle_2', B, loc=(0, 0, 2.78), lv_min=2, lv_max=3)
+    # L3+: three forked discharge horns
+    fk = grp('fork', B, lv_min=3); balls = []
+    for i in range(3):
+        a = rad(30) + i * TAU / 3; ca, sa = math.cos(a), math.sin(a)
+        tube([(ca * r, sa * r, z) for r, z in ((0.3, 2.44), (0.6, 2.42), (0.84, 2.6), (0.9, 2.9))], 0.045, 'copper', parent=fk, sides=5, r_end=0.025)
+        balls.append(sphere(0.075, 'glow_electric', segs=6, rings=4, parent=fk, loc=(ca * 0.9, sa * 0.9, 2.95)))
+    fuse(balls, 'fork_balls', glow=1.0)
+    # L4+: satellite pylons, field ring, third stage
+    py = grp('pylons', B, lv_min=4)
+    for i in range(3):
+        a = rad(90) + i * TAU / 3; x, y = math.cos(a) * 0.76, math.sin(a) * 0.76
+        lathe([(0.13, 0.5), (0.13, 0.55)] + ridges(0.07, 0.55, 1.2, 3, 0.06) + [(0.08, 1.2), (0.08, 1.26)], 'marble', segs=6, parent=py, loc=(x, y, 0))
+        sphere(0.11, 'brass', segs=6, rings=4, parent=py, loc=(x, y, 1.34))
+    fr = grp('field_ring', B, loc=(0, 0, 1.56), lv_min=4, spin=1.3)
+    parts = [torus(0.78, 0.032, 'glow_plasma', segs=20, tube=3, parent=fr)]
+    for i in range(6): a = i * TAU / 6; parts.append(sphere(0.075, 'glow_plasma', segs=6, rings=4, parent=fr, loc=(math.cos(a) * 0.78, math.sin(a) * 0.78, 0)))
+    fuse(parts, 'field', glow=0.8)
+    s3 = grp('stage3', B, lv_min=4)
+    torus(0.2, 0.075, 'brass', segs=10, tube=5, parent=s3, loc=(0, 0, 2.84))
+    lathe([(0.1, 2.84), (0.05, 2.92), (0.03, 3.04)], 'brass', segs=8, parent=s3)
+    b3 = grp('ball3', B, lv_min=4, lv_max=4)
+    sphere(0.11, 'glow_electric', segs=8, rings=6, parent=b3, loc=(0, 0, 3.1), glow=1.0, pulse=0.1, name='ball_3')
+    grp('muzzle_3', B, loc=(0, 0, 3.1), lv_min=4, lv_max=4)
+    # L5: storm engine
+    st = grp('storm', B, lv_min=5); tips = []
+    for i in range(3):
+        a = rad(90) + i * TAU / 3; x, y = math.cos(a) * 0.76, math.sin(a) * 0.76
+        tube([(x, y, 1.4), (x, y, 2.25)], 0.03, 'copper', parent=st, sides=5, r_end=0.015)
+        tips.append(crystal(0.05, 0.2, 'glow_electric', sides=4, parent=st, loc=(x, y, 2.2)))
+    fuse(tips, 'rod_tips', glow=1.0)
+    orb = grp('orb', B, loc=(0, 0, 3.32), lv_min=5, bob=0.05, bob_speed=2.0)
+    sphere(0.25, 'glow_electric', segs=12, rings=8, parent=orb, glow=1.0, pulse=0.09, name='storm_orb')
+    cg = grp('cage', orb, spin=1.6)
+    for i in range(3):
+        a = i * TAU / 3
+        tube([(math.cos(a) * 0.42 * math.cos(t), math.sin(a) * 0.42 * math.cos(t), 0.42 * math.sin(t)) for t in (-1.2, -0.6, 0, 0.6, 1.2)], 0.028, 'copper', parent=cg, sides=4)
+    torus(0.42, 0.025, 'glow_plasma', segs=16, tube=4, parent=cg, glow=0.8, name='cage_ring')
+    grp('muzzle_5', B, loc=(0, 0, 3.32), lv_min=5)
+    m.export(OUT); return stats('nexus')
+
+
+# ═════════════════════════ INFERNO FORGE ═════════════════════════
+def build_inferno():
+    """Inferno Forge — a furnace that throws its fire as a beam.
+
+    What it is: a round basalt hearth with leather bellows forcing air in at the foot; on it turns the furnace
+    itself, an iron-hooped drum with an open crucible mouth on top (you look straight down into the melt from
+    the game camera). The heat leaves through a copper focusing nozzle carried in a brass yoke on the front;
+    the exhaust leaves through stacks on the back, which is also what balances the nozzle. Copper is used
+    wherever the machine runs hot.
+
+      L1  single beam — one bellows, one stack, plain nozzle
+      L2  hotter, faster ramp — second bellows, twin taller stacks, copper heat-sink fins on both flanks, the
+          hearth channel fills with melt
+      L3  beam splits — a brass splitter head with two lenses on the nozzle; a crown of prongs lifts a ball of
+          melt out of the crucible
+      L4  molten pools — the crucible overflows: melt runs down four spillways into the hearth channel and out
+          of brass pouring spouts; heat-shield collar; stacks raised
+      L5  Solar Lance — a small sun held over the crucible inside a turning ring of gold mirror petals, and a
+          long three-lens lance in place of the nozzle
+    """
+    m = Model('inferno'); B = m.base
+    prism(12, 1.0, 0.16, 'stone_dark', r_top=0.98, bevel=0.02, parent=B)
+    prism(12, 0.94, 0.32, 'basalt', r_top=0.87, bevel=0.03, parent=B, loc=(0, 0, 0.14))
+    band(0.66, 0.8, 0.44, 0.475, 'iron', segs=18, parent=B, lv_max=1, name='channel_cold')
+    band(0.66, 0.8, 0.44, 0.485, 'glow_fire', segs=18, parent=B, lv_min=2, name='channel_melt', glow=0.6)
+
+    def bellows(a, **lv):
+        """Wedge bellows: two boards, pleated leather, brass tuyère into the hearth. Breathes (pulse) about its nozzle."""
+        g = grp('bellows', B, loc=(math.cos(a) * 0.76 + math.sin(a) * 0.2, math.sin(a) * 0.76 - math.cos(a) * 0.2, 0.5), rot=(0, 0, a + PI / 2), pulse=0.07, **lv)
+        box((0.4, 0.26, 0.04), 'wood_dark', bevel=0.01, parent=g, loc=(0.22, 0, 0.0))
+        box((0.42, 0.26, 0.04), 'wood_dark', bevel=0.01, parent=g, loc=(0.22, 0, 0.2), rot=(0, -0.3, 0))
+        for i in range(3): box((0.36 - 0.05 * i, 0.22 + 0.03 * (i % 2), 0.05), 'leather', bevel=0, parent=g, loc=(0.23, 0, 0.045 + 0.05 * i), rot=(0, -0.1 * (i + 1) + 0.03, 0))
+        tube([(0.04, 0, 0.05), (-0.06, 0, 0.05), (-0.1, 0.14, 0.05)], 0.05, 'brass', parent=g, sides=5)   # tuyère elbow into the hearth
+        return g
+    bellows(rad(232)); bellows(rad(308), lv_min=2)
+    sp = grp('spouts', B, lv_min=4); pours = []                # L4+: pouring spouts and the melt running out of them
+    for a in (rad(180), rad(270), rad(0)):
+        ca, sa = math.cos(a), math.sin(a)
+        box((0.22, 0.16, 0.1), 'brass', bevel=0.015, parent=sp, loc=(ca * 0.86, sa * 0.86, 0.44), rot=(0, 0.25, a))
+        pours.append(box((0.07, 0.08, 0.4), 'glow_fire', bevel=0, parent=sp, loc=(ca * 0.955, sa * 0.955, 0.22), rot=(0, 0, a)))
+
+    T = m.make_turret(0.46)
+    lathe([(0.58, 0.0), (0.6, 0.05), (0.56, 0.1), (0.53, 0.62), (0.57, 0.66), (0.57, 0.76), (0.48, 0.9), (0.38, 0.98), (0.38, 1.04), (0.3, 1.04), (0.27, 0.86)],
+          'basalt', segs=16, parent=T, name='drum')
+    band(0.545, 0.585, 0.26, 0.34, 'brass', segs=16, parent=T); band(0.56, 0.6, 0.66, 0.76, 'brass', segs=16, parent=T)
+    band(0.29, 0.4, 1.0, 1.06, 'brass', segs=14, parent=T, name='mouth_rim')
+    lathe([(0.0, 0.9), (0.29, 0.88)], 'glow_fire', segs=14, parent=T, cap=False, name='melt', glow=1.0)
+    # fire door on the camera-side flank is pointless on a turning drum; instead a door on the back under the stacks
+    box((0.08, 0.3, 0.3), 'iron', bevel=0.02, parent=T, loc=(-0.54, 0, 0.36))
+    box((0.03, 0.16, 0.12), 'glow_fire', bevel=0, parent=T, loc=(-0.585, 0, 0.36))
+
+    def stack(g, y, top):
+        """Exhaust stack with a flared cap; the embers at its mouth are the only light on the back of the furnace."""
+        lathe([(0.13, 0.5), (0.13, 0.7), (0.11, top - 0.16), (0.15, top - 0.12), (0.15, top), (0.1, top), (0.09, top - 0.1)], 'iron', segs=8, parent=g, loc=(-0.4, y, 0))
+        band(0.115, 0.14, 0.95, 1.02, 'brass', segs=8, parent=g, loc=(-0.4, y, 0))
+        lathe([(0.0, top - 0.04), (0.1, top - 0.05)], 'glow_ember', segs=8, cap=False, parent=g, loc=(-0.4, y, 0))
+    stack(grp('stack_1', T, lv_max=1), 0.0, 1.86)
+    for top, lo, hi in ((2.08, 2, 2), (2.36, 3, 3), (2.62, 4, 5)):                                           # twin stacks, raised with every Mark
+        g = grp('stacks_%d' % lo, T, lv_min=lo, lv_max=hi)
+        for sy in (-1, 1): stack(g, sy * 0.2, top)
+    # L2+: copper heat-sink fins on both flanks
+    hs = grp('heatsinks', T, lv_min=2)
+    for s in (-1, 1):
+        box((0.3, 0.1, 0.52), 'iron', bevel=0.01, parent=hs, loc=(-0.02, s * 0.56, 0.4))
+        for i in range(5): box((0.38, 0.2, 0.045), 'copper', bevel=0, parent=hs, loc=(-0.02, s * 0.66, 0.2 + i * 0.1))
+    # nozzle yoke (brass fork from the drum) and the nozzle, tipped a little down at the road
+    for s in (-1, 1): beam((0.36, s * 0.3, 0.5), (0.7, s * 0.27, 0.7), 0.09, 'brass', bevel=0.015, parent=T)
+    tube([(0.68, -0.3, 0.7), (0.68, 0.3, 0.7)], 0.05, 'iron', parent=T, sides=6)
+    N = grp('nozzle', T, loc=(0.68, 0, 0.7), rot=(0, rad(7), 0))
+    xlathe([(0.0, -0.3), (0.17, -0.28), (0.24, -0.16), (0.24, 0.02), (0.2, 0.1)], 'copper', segs=12, parent=N, name='breech')
+    xband(0.235, 0.265, -0.1, -0.02, 'brass', segs=12, parent=N)
+    na = grp('nozzle_a', N, lv_max=2, recoil=0.05)
+    xlathe([(0.2, 0.08), (0.13, 0.36), (0.16, 0.4), (0.16, 0.5), (0.11, 0.52)], 'copper', segs=12, parent=na)
+    xband(0.15, 0.18, 0.4, 0.48, 'brass', segs=12, parent=na)
+    xlathe([(0.11, 0.5), (0.07, 0.56), (0.0, 0.58)], 'glow_fire', segs=10, parent=na, name='lens_a', glow=1.2)
+    grp('muzzle_a', N, loc=(0.58, 0, 0), lv_max=2)
+    nb = grp('nozzle_b', N, lv_min=3, lv_max=4, recoil=0.05)   # L3–4: splitter head, two lenses on a brass fork
+    xlathe([(0.2, 0.08), (0.14, 0.3), (0.17, 0.34), (0.17, 0.4), (0.1, 0.42)], 'copper', segs=12, parent=nb)
+    lens = []
+    for s in (-1, 1):
+        tube([(0.38, 0, 0), (0.48, s * 0.16, 0), (0.56, s * 0.17, 0)], 0.05, 'brass', parent=nb, sides=5)
+        xband(0.08, 0.115, 0.5, 0.57, 'brass', segs=8, parent=nb, loc=(0, s * 0.17, 0))
+        lens.append(xlathe([(0.085, 0.53), (0.05, 0.6), (0.0, 0.62)], 'glow_fire', segs=8, parent=nb, loc=(0, s * 0.17, 0)))
+    fuse(lens, 'lens_b', glow=1.2)
+    grp('muzzle_b', N, loc=(0.62, 0, 0), lv_min=3, lv_max=4)
+    nc = grp('nozzle_c', N, lv_min=5, recoil=0.06)             # L5: the lance — three stepped lens rings
+    xlathe([(0.2, 0.08), (0.15, 0.3), (0.12, 0.56), (0.08, 0.58)], 'copper', segs=12, parent=nc)
+    rings = []
+    for i, (x, r) in enumerate(((0.22, 0.22), (0.39, 0.19), (0.56, 0.16))):
+        xband(r - 0.04, r, x - 0.035, x + 0.035, 'gold', segs=12, inner=True, parent=nc)
+        rings.append(xlathe([(r - 0.04, x), (0.0, x + 0.01)] if i < 2 else [(r - 0.04, x), (0.06, x + 0.07), (0.0, x + 0.09)], 'glow_fire', segs=10, cap=False, parent=nc))
+    fuse(rings, 'lens_c', glow=1.2)
+    grp('muzzle_c', N, loc=(0.66, 0, 0), lv_min=5)
+    # L3+: crucible crown — prongs lifting a ball of melt (L5 replaces the ball with the sun)
+    cr = grp('crown', T, lv_min=3)
+    for i in range(4):
+        a = PI / 4 + i * PI / 2; ca, sa = math.cos(a), math.sin(a)
+        tube([(ca * 0.36, sa * 0.36, 1.04), (ca * 0.44, sa * 0.44, 1.3), (ca * 0.3, sa * 0.3, 1.5)], 0.04, 'brass', parent=cr, sides=5, r_end=0.02)
+    core = grp('core', T, loc=(0, 0, 1.42), lv_min=3, lv_max=4, bob=0.04, bob_speed=2.0)
+    sphere(0.2, 'glow_ember', segs=10, rings=7, parent=core, glow=1.0, pulse=0.07, name='melt_ball')
+    # L4+: overflow spillways down the drum and a heat-shield collar
+    ov = grp('overflow', T, lv_min=4); runs = []
+    for i in range(4):
+        a = i * PI / 2 + 0.6; ca, sa = math.cos(a), math.sin(a)
+        runs.append(tube([(ca * r, sa * r, z) for r, z in ((0.36, 1.05), (0.5, 0.92), (0.585, 0.76), (0.56, 0.3), (0.62, 0.04))], 0.04, 'glow_fire', parent=ov, sides=4))
+    fuse(runs, 'spill', glow=0.7)
+    for i in range(6):
+        a = i * TAU / 6 + 0.1
+        box((0.05, 0.34, 0.3), 'copper', bevel=0.012, parent=ov, loc=(math.cos(a) * 0.66, math.sin(a) * 0.66, 0.82), rot=(0, 0.35, a))
+    # L5: solar array — sun, gold mirror petals turning round it
+    so = grp('solar', T, loc=(0, 0, 2.62), lv_min=5)
+    sun = grp('sun', so, bob=0.05, bob_speed=1.5)
+    sphere(0.32, 'glow_ember', segs=12, rings=8, parent=sun, glow=1.0, pulse=0.06, name='sun')
+    cor = grp('corona', sun, spin=1.2)
+    fuse([cone(0.07, 0.2, 'glow_fire', segs=4, parent=cor, loc=(math.cos(i * TAU / 8) * 0.33, math.sin(i * TAU / 8) * 0.33, 0), rot=(0, PI / 2, i * TAU / 8)) for i in range(8)], 'flares', glow=1.0)
+    pet = grp('petals', so, spin=-0.5)
+    torus(0.54, 0.035, 'brass', segs=20, tube=4, parent=pet, loc=(0, 0, -0.3))
+    for i in range(6):
+        a = i * TAU / 6; ca, sa = math.cos(a), math.sin(a)
+        plate([(-0.17, 0), (0.17, 0), (0.22, 0.34), (0, 0.5), (-0.22, 0.34)], 0.03, 'gold', bevel=0.008, parent=pet, loc=(ca * 0.54, sa * 0.54, -0.3), rot=(rad(62), 0, a - PI / 2))
+    for i in range(4):                                          # struts carrying the petal ring from the crown prongs
+        a = PI / 4 + i * PI / 2; tube([(math.cos(a) * 0.3, math.sin(a) * 0.3, -1.12), (math.cos(a) * 0.5, math.sin(a) * 0.5, -0.32)], 0.035, 'brass', parent=so, sides=4)
+    m.export(OUT); return stats('inferno')
+
+
+# ═════════════════════════ VOID ANNIHILATOR ═════════════════════════
+def build_void():
+    """Void Annihilator — a containment engine for something that should not be held.
+
+    What it is: three knapped-obsidian claws rise from the corners of a triangular basalt dais and hook inward
+    over a suspended black sphere; the bright ring turning round it is matter falling in. Nothing touches the
+    sphere — the claws only define the cage. Brass gravity anchors clamp each claw to the dais, because the
+    thing in the middle pulls. It does not aim: singularities are opened at a distance.
+
+      L1  one small singularity — three claws, a small sphere, a single accretion ring
+      L2  larger, stronger pull — taller claws veined with violet, a larger sphere with a second ring, heavier anchors
+      L3  implosion — a brass gyroscope hoop turns round the core to trigger the collapse; three charge
+          pylons stand between the claws; the dais cracks and glows
+      L4  two at once — the core divides into a binary pair circling each other; shard talons float above the claw tips
+      L5  Event Horizon — a third, larger sphere rides above the cage under a broken-reality crown of
+          obsidian shards
+    """
+    m = Model('void'); B = m.base
+
+    def tri(r, cut):
+        return [(math.cos(rad(90 + 120 * k + s * cut)) * r, math.sin(rad(90 + 120 * k + s * cut)) * r) for k in range(3) for s in (-1, 1)]
+    plate(tri(0.98, 17), 0.16, 'stone_dark', bevel=0.02, parent=B, loc=(0, 0, 0.08))
+    plate(tri(0.93, 19), 0.3, 'basalt', bevel=0.04, parent=B, loc=(0, 0, 0.29))
+    plate(tri(0.62, 30), 0.06, 'obsidian', bevel=0.015, parent=B, loc=(0, 0, 0.47), name='mirror')         # polished slab under the core
+    band(0.3, 0.38, 0.49, 0.52, 'brass', segs=14, parent=B)
+    cracks = []                                                # L3+: the dais splits under the load
+    for i in range(6):
+        a = rad(30 + 60 * i); r0, r1 = 0.4, (0.66 if i % 2 == 0 else 0.56)
+        mid = (math.cos(a + 0.12) * (r0 + r1) / 2, math.sin(a + 0.12) * (r0 + r1) / 2, 0.505)
+        cracks.append(beam((math.cos(a) * r0, math.sin(a) * r0, 0.505), mid, 0.04, 'crystal_void', bevel=0, parent=B))
+        cracks.append(beam(mid, (math.cos(a - 0.05) * r1, math.sin(a - 0.05) * r1, 0.505), 0.03, 'crystal_void', bevel=0, parent=B))
+    fuse(cracks, 'cracks', glow=0.8, lv_min=3)
+
+    def claws(name, k, veins, **lv):
+        """The three claws at scale k. Local +X of each claw points at the axis."""
+        g = grp(name, B, **lv); vs = []
+        path = [(0.0, 0.0), (-0.13, 0.5), (-0.12, 1.0), (0.06, 1.45), (0.36, 1.78), (0.56, 1.86)]
+        wd = [0.44, 0.38, 0.3, 0.24, 0.15, 0.0]; th = [0.34, 0.28, 0.24, 0.19, 0.1, 0.0]
+        for i in range(3):
+            a = rad(90 + 120 * i); c = grp('claw', g, loc=(math.cos(a) * 0.71, math.sin(a) * 0.71, 0.42), rot=(0, 0, a + PI))
+            fang([(x * k, z * k) for x, z in path], wd, th, 'obsidian', parent=c)
+            box((0.44, 0.52, 0.2), 'brass', bevel=0.03, parent=c, loc=(-0.02, 0, 0.1))                         # gravity anchor
+            box((0.3, 0.36, 0.09), 'brass', bevel=0.015, parent=c, loc=(-0.125 * k, 0, 0.8 * k), rot=(0, 0.03, 0))   # mid clamp
+            if veins:
+                vs.append(fang([(x * k + 0.13 - 0.02 * j, z * k) for j, (x, z) in enumerate(path[1:5])], [0.07] * 4, [0.06] * 4, 'crystal_void', parent=c))
+                box((0.5, 0.2, 0.14), 'brass', bevel=0.02, parent=c, loc=(0.16, 0, 0.07))
+        if vs: fuse(vs, name + '_veins', glow=0.8)
+        return g
+    claws('claws_1', 1.0, False, lv_max=1)
+    claws('claws_2', 1.2, True, lv_min=2)
+
+    def singularity(parent, r, R, tilt, spin, two=False, name='core'):
+        """Black sphere + accretion ring (a broken bright band, so its turning shows)."""
+        sphere(r, 'void_black', segs=12, rings=8, parent=parent, name=name + '_hole')
+        tg = grp(name + '_tilt', parent, rot=tilt); sg = grp(name + '_disc', tg, spin=spin)
+        parts = [torus(R, 0.045, 'glow_void', segs=20, tube=4, parent=sg, arc=0.86), sphere(0.07, 'glow_void', segs=6, rings=4, parent=sg, loc=(R, 0, 0))]
+        if two: parts.append(lathe([(r * 1.12, 0.0), (R * 0.86, 0.0)], 'glow_void', segs=16, cap=False, parent=sg))
+        return fuse(parts, name + '_ring', glow=1.0)
+
+    c1 = grp('core_1', B, loc=(0, 0, 1.5), lv_max=1, bob=0.04, bob_speed=1.4)
+    singularity(c1, 0.2, 0.36, (rad(22), rad(8), 0), 2.2)
+    c2 = grp('core_2', B, loc=(0, 0, 1.62), lv_min=2, lv_max=3, bob=0.05, bob_speed=1.4)
+    singularity(c2, 0.3, 0.52, (rad(22), rad(8), 0), 2.2, two=True)
+    grp('muzzle_1', B, loc=(0, 0, 1.5), lv_max=1); grp('muzzle_2', B, loc=(0, 0, 1.62), lv_min=2)
+    # L3+: gyroscope hoop and charge pylons
+    gy = grp('gyro_tilt', B, loc=(0, 0, 1.62), rot=(rad(-58), rad(20), 0), lv_min=3)
+    gs = grp('gyro', gy, spin=-1.1)
+    torus(0.7, 0.04, 'brass', segs=24, tube=5, parent=gs)
+    for i in range(4): a = i * PI / 2; box((0.12, 0.16, 0.12), 'brass', bevel=0.015, parent=gs, loc=(math.cos(a) * 0.7, math.sin(a) * 0.7, 0), rot=(0, 0, a))
+    pyl = grp('pylons', B, lv_min=3)
+    for i in range(3):
+        a = rad(30 + 120 * i); x, y = math.cos(a) * 0.5, math.sin(a) * 0.5
+        prism(4, 0.12, 0.5, 'obsidian', r_top=0.06, bevel=0.012, parent=pyl, loc=(x, y, 0.44), rot=(0, 0, a))
+        prism(4, 0.14, 0.07, 'brass', bevel=0, parent=pyl, loc=(x, y, 0.44), rot=(0, 0, a))
+        crystal(0.06, 0.22, 'crystal_void', sides=4, parent=pyl, loc=(x, y, 0.97))
+    # L4+: binary pair in place of the single core
+    bi = grp('binary', B, loc=(0, 0, 1.62), lv_min=4, spin=0.9)
+    for s in (-1, 1):
+        h = grp('half', bi, loc=(s * 0.3, 0, s * 0.07))
+        singularity(h, 0.21, 0.36, (rad(30 * s), rad(12), 0), 2.6 * s, name='bin%d' % (s + 1))
+    tal = grp('talons', B, lv_min=4, bob=0.05, bob_speed=1.1)
+    for i in range(3):
+        a = rad(90 + 120 * i); c = grp('talon', tal, loc=(math.cos(a) * 0.34, math.sin(a) * 0.34, 2.74), rot=(0, 0, a + PI))
+        fang([(-0.1, 0.0), (-0.16, 0.22), (0.02, 0.48)], [0.0, 0.2, 0.0], [0.0, 0.15, 0.0], 'obsidian', parent=c)
+        crystal(0.05, 0.16, 'crystal_void', sides=4, parent=c, loc=(-0.12, 0, -0.14))
+    # L5: event horizon + broken-reality crown
+    eh = grp('horizon', B, loc=(0, 0, 3.12), lv_min=5, bob=0.05, bob_speed=0.9)
+    singularity(eh, 0.3, 0.52, (rad(-14), rad(10), 0), -1.8, two=True, name='eh')
+    cw = grp('crown', eh, spin=0.4)
+    for i in range(7):
+        a = i * TAU / 7 + (0.2 if i % 2 else 0); R = 0.78 + 0.07 * (i % 3); h = 0.34 + 0.12 * (i % 3)
+        fang([(0.0, -h * 0.35), (0.05, 0.0), (-0.02, h * 0.65)], [0.0, 0.17, 0.0], [0.0, 0.1, 0.0], 'obsidian', parent=cw, loc=(math.cos(a) * R, math.sin(a) * R, 0.12 + 0.07 * (i % 2)), rot=(0, 0.25, a + PI))
+    fuse([crystal(0.045, 0.2, 'crystal_void', sides=4, parent=cw, loc=(math.cos(i * TAU / 7 + 0.45) * 0.72, math.sin(i * TAU / 7 + 0.45) * 0.72, -0.12)) for i in range(7)], 'crown_sparks', glow=0.6)
+    m.export(OUT); return stats('void')
+
+
+BUILDERS = {'arcane': build_arcane, 'bastion': build_bastion, 'nexus': build_nexus, 'inferno': build_inferno, 'void': build_void}
 
 if __name__ == '__main__':
     ids = [a for a in sys.argv[1:] if a in BUILDERS] or list(BUILDERS)

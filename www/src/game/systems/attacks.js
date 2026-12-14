@@ -9,6 +9,7 @@ import { EXECUTE } from './combat.js';
 const TMP = { x: 0, y: 0, a: 0 };      // scratch for Path.posAt
 const METEOR_DELAY = 0.9;              // seconds between the warning reticle and the impact
 const HEAT_KEEP = 0.4;                 // share of heat an Inferno Forge keeps when its beam has to move to a new target
+const RELOCK = 0.3;                    // seconds a forge needs to swing its beam onto the next target
 const HEAT_COOL = 1.5;                 // seconds for an idle forge to cool from full heat
 const SPLIT_SHARE = 0.6;               // power of a forge's second beam
 const POOL_TICK = 0.4, FIELD_TICK = 0.5;
@@ -49,7 +50,7 @@ export class AttackSystem {
     if (t.frenzyT > 0) { t.frenzyT -= dt; if (t.frenzyT <= 0) this.refreshTower(t); }
     for (const a of t.abilities) if (t.abilityCds[a.name] > 0) t.abilityCds[a.name] -= dt;
     if (t.recoil > 0) t.recoil -= dt * 4;
-    if (t.stun > 0) { t.stun -= dt; if (t.beamTo) { t.beamTo = null; t.lock = t.lock2 = null; } if (t.heat > 0) t.heat = Math.max(0, t.heat - dt); return; }
+    if (t.stun > 0) { t.stun -= dt; if (t.beamTo) { t.beamTo = null; t.lock = t.lock2 = null; } if (t.heat > 0) t.heat = Math.max(0, t.heat - dt / HEAT_COOL); return; }
     const s = t.eff;
     // orbiting blades (Bladewheel, Arcane Orrery path 2)
     if (s.kind === 'orbit' || (s.orbit && s.blades)) this.updateOrbit(t, dt);
@@ -439,10 +440,12 @@ export class AttackSystem {
     t.seekT = (t.seekT || 0) - dt;
     let tg = t.lock, sought = false;
     if (tg && !this.lockValid(t, tg, s.range)) tg = null;
+    // a lock was just lost: the nozzle has to swing round before it can burn again (Meltdown skips the wait)
+    if (!tg && t.lock && !t.relocking) { t.relocking = true; t.seekT = melt ? 0.05 : RELOCK; t.heat *= HEAT_KEEP; }
     if (!tg && t.seekT <= 0) { // looking for a target is throttled like every other tower's idle scan
-      t.seekT = 0.05; sought = true;
+      t.seekT = 0.05; sought = true; t.relocking = false;
       tg = this.pickTarget(t, this.near(t.x, t.y, s.range));
-      if (tg) { if (t.lock) t.heat *= HEAT_KEEP; else this.hooks.sfx?.('shoot'); this.fxMuzzle(t); }
+      if (tg) { if (!t.lock) this.hooks.sfx?.('shoot'); this.fxMuzzle(t); }
     }
     if (!tg) {
       t.beamTo = null;
@@ -505,9 +508,9 @@ export class AttackSystem {
   }
 
   // ═════════════════════════ VOID ANNIHILATOR (singularities) ═════════════════════════
-  /** Is this slime inside the pull of a singularity this tower already has open? */
+  /** Is this slime already in (or about to fall into) the core of a singularity this tower has open? */
   heldBy(t, e) {
-    for (const z of this.zones) if (z.type === 'blackhole' && z.t === t && dist2(z.x, z.y, e.x, e.y) < z.pullR * z.pullR) return true;
+    for (const z of this.zones) if (z.type === 'blackhole' && z.t === t && dist2(z.x, z.y, e.x, e.y) < (z.r * 1.6) ** 2) return true;
     return false;
   }
 

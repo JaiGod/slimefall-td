@@ -91,13 +91,13 @@ export class WaveInfo {
   /** Top towers by damage dealt since the wave started (kept on screen between waves as "last wave"). */
   tickMeter(force) {
     const hud = this.hud, g = hud.game;
+    this.meterHead.children[0].textContent = g.waveActive ? 'Damage this wave' : 'Damage last wave';
     if (!this.open && !force) return;
     const list = [];
     let sum = 0;
     for (const t of g.towers) { const k = hud.track.get(t); if (!k) continue; const d = t.dmgDone - k.wave0; if (d > 0) { list.push({ t, d, dps: k.dps }); sum += d; } }
     list.sort((a, b) => b.d - a.d);
     const top = list.slice(0, window.innerHeight > 500 ? 4 : 3), max = top[0]?.d || 1;
-    this.meterHead.children[0].textContent = g.waveActive ? 'Damage this wave' : 'Damage last wave';
     this.meterHead.children[1].textContent = sum ? fmt(sum) : '';
     this.meter.classList.toggle('empty', !top.length);
     while (this.rows.children.length > top.length) this.rows.lastChild.remove();

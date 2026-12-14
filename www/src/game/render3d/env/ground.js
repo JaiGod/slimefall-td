@@ -84,11 +84,11 @@ const SURFACES = {
   },
   mud(g, rng, th) {
     blotches(g, rng, 60, [th.grass2, shade(th.grass, 0.07), shade(th.grass, -0.08)], 0.38);
-    for (let i = 0; i < 16; i++) {                                              // standing water between the tussocks
+    for (let i = 0; i < 9; i++) {                                               // standing water between the tussocks
       const x = rng() * TP, y = rng() * TP, rx = 26 + rng() * 60, ry = rx * (0.4 + rng() * 0.3), rot = rng() * 3;
       wrapped(g, x, y, rx + 6, () => {
-        g.fillStyle = '#4a5a30'; g.globalAlpha = 0.5; g.beginPath(); g.ellipse(0, 0, rx + 5, ry + 5, rot, 0, TAU); g.fill();
-        g.fillStyle = '#2f4436'; g.globalAlpha = 0.75; g.beginPath(); g.ellipse(0, 0, rx, ry, rot, 0, TAU); g.fill();
+        g.fillStyle = '#4a5a30'; g.globalAlpha = 0.3; g.beginPath(); g.ellipse(0, 0, rx + 5, ry + 5, rot, 0, TAU); g.fill();
+        g.fillStyle = '#3a5440'; g.globalAlpha = 0.45; g.beginPath(); g.ellipse(0, 0, rx, ry, rot, 0, TAU); g.fill();
         g.strokeStyle = '#9fc4a0'; g.globalAlpha = 0.25; g.lineWidth = 1.5; g.beginPath(); g.ellipse(-rx * 0.15, -ry * 0.2, rx * 0.5, ry * 0.4, rot, 3.4, 5.2); g.stroke();
       });
     }
@@ -131,7 +131,7 @@ const SURFACES = {
     blotches(g, rng, 70, [th.grass2, shade(th.grass, 0.08), shade(th.grass, -0.08)], 0.4, 30, 110);
     cracks(g, rng, 60, shade(th.grass, -0.35), 0.5, 1.8, 30);
     cracks(g, rng, 30, shade(th.grass, 0.2), 0.22, 1.2, 22);
-    dots(g, rng, 260, [shade(th.grass, 0.18), shade(th.grass, -0.25)], 0.4, 1.2, 4);
+    dots(g, rng, 200, [shade(th.grass, 0.1), shade(th.grass, -0.25)], 0.3, 1.2, 4);
   },
   basalt(g, rng, th) {
     blotches(g, rng, 70, [th.grass2, shade(th.grass, 0.07), shade(th.grass, -0.1)], 0.42, 30, 110);
@@ -139,12 +139,15 @@ const SURFACES = {
     dots(g, rng, 420, ['#7a5a50', '#2a1a16'], 0.35, 0.8, 2.6);                  // ash and cinders
   },
   cloudstone(g, rng, th) {
-    blotches(g, rng, 46, ['#ffffff', th.grass2, '#d9f1ff'], 0.34, 50, 150);
-    for (let i = 0; i < 44; i++) {                                              // soft cumulus highlights
-      const x = rng() * TP, y = rng() * TP, r = 26 + rng() * 50;
-      wrapped(g, x, y, r, () => { const gr = g.createRadialGradient(0, -r * 0.2, 0, 0, 0, r); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); });
+    blotches(g, rng, 50, [th.grass2, shade(th.grass, -0.08), '#d6efff'], 0.36, 50, 150);
+    for (let i = 0; i < 40; i++) {                                              // cumulus cells: a bright cap with a blue-grey underside
+      const x = rng() * TP, y = rng() * TP, r = 24 + rng() * 44;
+      wrapped(g, x, y, r + 6, () => {
+        g.fillStyle = 'rgba(110,160,210,.22)'; g.beginPath(); g.arc(3, 5, r, 0, TAU); g.fill();
+        const gr = g.createRadialGradient(-r * 0.2, -r * 0.25, 0, 0, 0, r); gr.addColorStop(0, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+      });
     }
-    cracks(g, rng, 22, '#8fb8dc', 0.28, 1.2, 40);
+    cracks(g, rng, 22, '#7fa8d0', 0.3, 1.2, 40);
   },
   frosting(g, rng, th) {
     blotches(g, rng, 56, [th.grass2, '#ffe0f2', shade(th.grass, -0.04)], 0.4, 40, 120);
@@ -413,14 +416,14 @@ const ROADS = {
     const { th } = R; verge(R);
     R.stroke(PATH_W + 7, th.edge); R.stroke(PATH_W + 2.5, shade(th.edge, 0.14)); R.stroke(PATH_W - 1, th.path);
     R.stroke(PATH_W * 0.5, rgba(shade(th.path, 0.2), 0.3));                    // crown, bleached where it drains
-    ruts(R, shade(th.path, -0.4), 0.34);
+    ruts(R, shade(th.path, -0.35), 0.2);
     pebbles(R, 2, rgba(shade(th.path, 0.3), 0.7), rgba(shade(th.path, -0.45), 0.5));
   },
   packed(R) {
     const { th, g, rng, game } = R; verge(R, 0.1);
     R.stroke(PATH_W + 7, th.edge); R.stroke(PATH_W - 1, th.path);
     R.stroke(PATH_W * 0.5, rgba(shade(th.path, 0.16), 0.3));
-    ruts(R, shade(th.path, -0.38), 0.3);
+    ruts(R, shade(th.path, -0.35), 0.2);
     pebbles(R, 2, rgba(shade(th.path, 0.3), 0.6), rgba(shade(th.path, -0.4), 0.5));
     for (const p of game.paths) for (let d = 0; d < p.length; d += 26) {        // sand blown across the edge
       if (rng() < 0.5) continue; const s = p.posAt(d), side = rng() < 0.5 ? -1 : 1, off = PATH_W / 2 + 2, r = 8 + rng() * 12;
@@ -501,8 +504,8 @@ const ROADS = {
     });
   },
   marble(R) {
-    const { th, rng, game } = R; verge(R, 0.12);
-    R.stroke(PATH_W + 7, shade(th.edge, -0.22)); R.stroke(PATH_W + 7, th.edge, [14, 1.4], 'butt'); R.stroke(PATH_W - 1, th.path);
+    const { th, rng, game } = R; verge(R, 0.26);
+    R.stroke(PATH_W + 9, '#6f8fb4'); R.stroke(PATH_W + 6, shade(th.edge, -0.1), [14, 1.4], 'butt'); R.stroke(PATH_W - 1, shade(th.path, -0.04));
     R.onRoadLayer(PATH_W - 1, 1, (x) => {
       stroke(x, game, PATH_W, 'rgba(150,170,200,.5)', [1.1, 20.9], 'butt');      // slab joints
       stroke(x, game, 1.1, 'rgba(150,170,200,.4)');

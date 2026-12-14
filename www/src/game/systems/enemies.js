@@ -79,6 +79,7 @@ export class EnemyManager {
       if (e.shieldFx > 0) e.shieldFx -= dt;
       if (e.shieldBreakT > 0) e.shieldBreakT -= dt;
       if (e.blinkFx > 0) e.blinkFx -= dt;
+      if (e.bornT > 0) e.bornT -= dt;
       if (e.shieldMax > 0 && e.shield < e.shieldMax) {
         if (e.shieldCd > 0) e.shieldCd -= dt;
         else if (this.time - (e.lastHit || -9) > SHIELD.delay) e.shield = Math.min(e.shieldMax, e.shield + e.shieldMax * SHIELD.rate * dt);

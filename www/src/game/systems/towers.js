@@ -2,7 +2,7 @@
  * systems/towers.js — placement, tower construction, the stats pipeline (def → base → eff) and hero XP.
  * Mixed into Game.prototype by game.js, so `this` is always the Game instance.
  */
-import { W, H, PATH_W, TOWER_R, VET_BONUS } from '../../config.js';
+import { W, H, PATH_W, TOWER_R, VET_BONUS, TARGET_MODES } from '../../config.js';
 import { TOWER_MAP } from '../../data/towers.js';
 import { HERO_MAP, heroXpFor } from '../../data/heroes.js';
 import { dist2 } from '../../util.js';
@@ -48,7 +48,7 @@ export class TowerManager {
   }
 
   makeTower(def, x, y) {
-    const t = { id: nextId(), def, x, y, tiers: [0, 0, 0], target: 0, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
+    const t = { id: nextId(), def, x, y, tiers: [0, 0, 0], target: Math.max(0, TARGET_MODES.indexOf(def.aim)) /* def.aim: default targeting mode */, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
       frenzyT: 0, frenzyX: 1, abilityCds: {}, orbA: 0, orbHits: new Map(), minions: 0, traps: 0, recoil: 0, base: null, eff: null, buffs: {},
       // siege state: sustained-fire intensity, sustained beam end points, shot counter, open singularities, molten pools, ability timers
       heat: 0, beamTo: null, shots: 0, holes: 0, pools: 0, meltT: 0, tempestT: 0 };
@@ -71,7 +71,7 @@ export class TowerManager {
       for (let i = 0; i < t.tiers[0]; i++) applyMods(s, FUSION_PATH.ups[i].mods);
     } else {
       const d = t.def; s = { ...DEFAULTS };
-      for (const k of Object.keys(d)) if (!['paths', 'name', 'emoji', 'desc', 'cat', 'id', 'cost', 'color', 'levels'].includes(k)) s[k] = d[k];
+      for (const k of Object.keys(d)) if (!['paths', 'name', 'emoji', 'desc', 'cat', 'id', 'cost', 'color', 'levels', 'aim'].includes(k)) s[k] = d[k];
       // siege towers have a single path, so walk the paths that exist rather than assuming three
       for (let p = 0; p < d.paths.length; p++) for (let i = 0; i < Math.min(t.tiers[p], d.paths[p].ups.length); i++) applyMods(s, d.paths[p].ups[i].mods);
     }

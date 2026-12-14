@@ -44,13 +44,13 @@ PALETTE = {
     'brass':        ('#c79a3c', 1.0, 0.3, 0),  'gold':        ('#f0c24a', 1.0, 0.22, 0), 'copper':      ('#c26b3d', 1.0, 0.35, 0),
     'bronze':       ('#8c6a3a', 1.0, 0.45, 0), 'silver':      ('#d5dbe3', 1.0, 0.2, 0),
     # glass & crystal (emissive)
-    'crystal_arcane': ('#a77bff', 0.0, 0.1, 2.4), 'crystal_void': ('#7a2cff', 0.0, 0.1, 3.0), 'crystal_ice': ('#8fe1ff', 0.0, 0.08, 1.6),
-    'crystal_amber':  ('#ffb23f', 0.0, 0.1, 2.0), 'crystal_green': ('#6dff8c', 0.0, 0.1, 1.8), 'crystal_rose': ('#ff6fb5', 0.0, 0.1, 1.8),
+    'crystal_arcane': ('#a77bff', 0.0, 0.1, 1.07), 'crystal_void': ('#7a2cff', 0.0, 0.1, 1.26), 'crystal_ice': ('#8fe1ff', 0.0, 0.08, 0.81),
+    'crystal_amber':  ('#ffb23f', 0.0, 0.1, 0.94), 'crystal_green': ('#6dff8c', 0.0, 0.1, 0.88), 'crystal_rose': ('#ff6fb5', 0.0, 0.1, 0.88),
     'glass':          ('#cfe9f5', 0.0, 0.05, 0.2), 'obsidian':    ('#2a2440', 0.3, 0.15, 0),
     # energy (strongly emissive — use sparingly, for the working element of the tower)
-    'glow_fire':    ('#ff6a1f', 0.0, 0.4, 5.0), 'glow_ember':   ('#ffc24a', 0.0, 0.4, 4.0), 'glow_electric': ('#fff27a', 0.0, 0.3, 5.0),
-    'glow_plasma':  ('#5fd7ff', 0.0, 0.3, 5.0), 'glow_arcane':  ('#c08bff', 0.0, 0.3, 5.0), 'glow_void':     ('#b14dff', 0.0, 0.3, 6.0),
-    'glow_poison':  ('#9bff3d', 0.0, 0.3, 3.5), 'glow_holy':    ('#fff3c2', 0.0, 0.3, 4.0), 'glow_red':      ('#ff3b4e', 0.0, 0.3, 4.5),
+    'glow_fire':    ('#ff6a1f', 0.0, 0.4, 1.6), 'glow_ember':   ('#ffc24a', 0.0, 0.4, 1.58), 'glow_electric': ('#fff27a', 0.0, 0.3, 1.6),
+    'glow_plasma':  ('#5fd7ff', 0.0, 0.3, 1.6), 'glow_arcane':  ('#c08bff', 0.0, 0.3, 1.6), 'glow_void':     ('#b14dff', 0.0, 0.3, 1.6),
+    'glow_poison':  ('#9bff3d', 0.0, 0.3, 1.42), 'glow_holy':    ('#fff3c2', 0.0, 0.3, 1.58), 'glow_red':      ('#ff3b4e', 0.0, 0.3, 1.6),
     'void_black':   ('#05030a', 0.0, 0.6, 0),
 }
 
@@ -271,6 +271,11 @@ class Model:
 
     def export(self, out_dir):
         os.makedirs(out_dir, exist_ok=True)
+        # bake static mesh transforms into vertices first: joined meshes take the first child's frame, and a tilted
+        # frame would inflate the runtime bounding box (badge height, fallback muzzle). Animated nodes keep their pivots.
+        for ob in list(bpy.context.scene.objects):
+            if ob.type == 'MESH' and not _tagged(ob) and not ob.children:
+                ob.data.transform(ob.matrix_basis); ob.matrix_basis = Matrix.Identity(4)
         _merge_static(self.root)
         for ob in bpy.context.scene.objects:
             if ob.type == 'MESH': _shade(ob)

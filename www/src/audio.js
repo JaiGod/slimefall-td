@@ -24,7 +24,7 @@ const BASE = (HAS_DOM && window.__ASSET_BASE) || 'assets/';
 const CC0 = { license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
 const BY3 = { license: 'CC BY 3.0', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/' };
 const BY4 = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
-void CC0; void BY3; void BY4; // licence shorthands for the table below
+void BY3; void BY4; // kept for future CC-BY additions (give those an `attribution` string)
 
 /**
  * Every shipped track, keyed by role. Only list files that really exist in assets/music/ — a listed but
@@ -32,6 +32,17 @@ void CC0; void BY3; void BY4; // licence shorthands for the table below
  * CREDITS.md carries the same information with provenance; keep the two in step.
  */
 export const TRACKS = {
+  // `tail`: seconds before the end at which the next track starts (the length of the ring-out left in the file);
+  // `lead`: fade-in when started from the top. Pieces with a written ending start crisply over the previous tail;
+  // the two authored loops (no ending) get an even blend instead.
+  menu:    { file: 'menu.mp3',    title: 'Medieval: The Old Tower Inn', author: 'RandomMind', ...CC0, source: 'https://opengameart.org/content/medieval-the-old-tower-inn', tail: 3.0, lead: 0.3 },
+  battle1: { file: 'battle1.mp3', title: 'Medieval: Rejoicing', author: 'RandomMind', ...CC0, source: 'https://opengameart.org/content/medieval-rejoicing', tail: 2.8, lead: 0.3 },
+  battle2: { file: 'battle2.mp3', title: 'Battle Theme A', author: 'cynicmusic (Alex Smith, The Cynic Project)', ...CC0, source: 'https://opengameart.org/content/battle-theme-a', tail: 2.7, lead: 0.3 },
+  battle3: { file: 'battle3.mp3', title: 'Determined Pursuit (epic orchestra loop)', author: 'Emma_MA', ...CC0, source: 'https://opengameart.org/content/determined-pursuit-epic-orchestra-loop', tail: 3.0, lead: 2.2 },
+  boss:    { file: 'boss.mp3',    title: 'Boss Battle Theme', author: 'Cleyton Kauffman', ...CC0, source: 'https://opengameart.org/content/boss-battle-theme', tail: 2.2, lead: 2.2,
+             attribution: 'Music by Cleyton Kauffman - https://soundcloud.com/cleytonkauffman' },
+  victory: { file: 'victory.mp3', title: 'Medieval: Victory Theme (opening fanfare)', author: 'RandomMind', ...CC0, source: 'https://opengameart.org/content/medieval-victory-theme' },
+  defeat:  { file: 'defeat.mp3',  title: 'Medieval: Defeat Theme (opening phrase)', author: 'RandomMind', ...CC0, source: 'https://opengameart.org/content/medieval-defeat-theme' },
 };
 
 /** Which tracks each mood may play, in order. Battle rotates through its list, calmest first. */
@@ -46,7 +57,7 @@ export const MUSIC_CREDITS = Object.entries(TRACKS).map(([role, t]) => ({
 
 const MUSIC_GAIN = 0.9;      // tracks are normalised to −16 LUFS; this sits them under the SFX at default volume
 const MASTER = 0.8;
-const XFADE = { menu: 1.6, battle: 1.4, boss: 0.9, loop: 3.0, off: 0.5 }; // seconds
+const XFADE = { menu: 1.6, battle: 1.4, boss: 0.9, off: 0.5 }; // mood-change crossfades, seconds
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const curve = (l) => Math.sin(l * Math.PI / 2); // equal-power fade: two complementary channels sum to constant loudness
 
@@ -151,6 +162,13 @@ export class AudioEngine {
     }
   }
 
+  /** Music could not start without a gesture: try again on the next tap or key press (main.js only listens for the first one). */
+  rearm() {
+    if (this.blocked) return; this.blocked = true;
+    const go = () => { window.removeEventListener('pointerdown', go, true); window.removeEventListener('keydown', go, true); this.unlock(); };
+    window.addEventListener('pointerdown', go, true); window.addEventListener('keydown', go, true);
+  }
+
   // ───────────── settings ─────────────
   setMusic(on) { this.musicOn = on; if (!this.unlocked) return; if (on) this.applyMood(); else this.fadeOutAll(XFADE.off); }
   setSfx(on) { this.sfxOn = on; if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(on ? this.sfxVol : 0, this.ctx.currentTime, 0.05); }
@@ -184,10 +202,10 @@ export class AudioEngine {
   }
 
   /** Fade the playing channel out and `key` in on the other one. A track left paused there resumes where it stopped (battle music after a boss). */
-  crossTo(key, fade, restart) {
+  crossTo(key, fade, restart, fadeIn = fade) {
     const from = this.active, to = this.chans.find((c) => c !== from && c.key === key) || this.chans.find((c) => c !== from);
     if (from) { from.target = 0; from.fade = fade; }
-    to.target = 1; to.fade = fade; this.active = to;
+    to.target = 1; to.fade = fadeIn; this.active = to;
     this.start(to, key, restart || to.el.ended);
   }
 
@@ -196,14 +214,14 @@ export class AudioEngine {
     if (ch.key !== key) { ch.key = key; ch.level = 0; el.src = BASE + 'music/' + TRACKS[key].file; } // a new track always fades up from silence
     else if (restart) { try { el.currentTime = 0; } catch { /* not seekable yet */ } }
     const p = el.play();
-    if (p) p.catch((e) => { if (e && e.name === 'NotAllowedError') this.blocked = true; }); // autoplay refused → retried on the next tap (unlock)
+    if (p) p.catch((e) => { if (e && e.name === 'NotAllowedError') this.rearm(); }); // autoplay refused → retried on the next tap
   }
 
   /** End of a track: next in the battle playlist, or the same track again (crossfading its tail into its start). */
   advance() {
     if (this.mood === 'battle') this.battleIdx++;
-    const key = this.pick(this.mood);
-    if (key) this.crossTo(key, XFADE.loop, true);
+    const from = this.active && TRACKS[this.active.key], key = this.pick(this.mood);
+    if (key) this.crossTo(key, (from && from.tail) || 3, true, TRACKS[key].lead || 0.3);
   }
 
   trackFailed(ch) {
@@ -261,7 +279,7 @@ export class AudioEngine {
     const a = this.active;
     if (a && a.key && a.target === 1 && a.level === 1) {
       const d = a.el.duration;
-      if (isFinite(d) && d > XFADE.loop * 3 && a.el.currentTime > d - XFADE.loop) this.advance();
+      if (isFinite(d) && d > 12 && a.el.currentTime > d - (TRACKS[a.key].tail || 3)) this.advance();
     }
     if (this.graph && !this.watch.done && now - this.watch.at > 1000) this.watchdog(now);
   }
@@ -281,7 +299,7 @@ export class AudioEngine {
     if (++w.bad < 5) return;
     w.done = true;
     for (const ch of [...this.chans, this.sting]) { ch.el.pause(); ch.el.removeAttribute('src'); ch.key = null; }
-    this.graph = false; this.buildElements(); this.blocked = true; // rebuilt elements need a gesture: unlock() restarts the music
+    this.graph = false; this.buildElements(); this.rearm(); // rebuilt elements need a gesture before they may play
   }
 
   /** Is there a playable stinger of that name right now? (Stingers are music: they follow the music switch.) */

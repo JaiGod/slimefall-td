@@ -24,7 +24,7 @@ export class UpgradeManager {
       if (this.mods.has('tier3') && tiers[p] > 3) locked = 'Capped at tier 3';
       if (this.cfg.maxTier && tiers[p] > this.cfg.maxTier) locked = `Capped at tier ${this.cfg.maxTier}`;
     }
-    return { up, tier: next + 1, cost: this.price(up.cost, t.x, t.y), locked, path };
+    return { up, tier: next + 1, cost: this.price(up.cost, t.x, t.y, t.def.id), locked, path };
   }
 
   upgrade(t, p) {

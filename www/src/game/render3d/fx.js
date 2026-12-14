@@ -414,7 +414,7 @@ export class FxLayer {
         const bx = pts[j], by = st.sky ? 2 : GROUND_H, bz = pts[j + 1];
         switch (st.kind) {
           case 6: this.bolt(ax, ay, az, bx, by, bz, w * 3.6, c, 1.35, a, st.sd + j); break;                                    // lightning
-          case 1: L.seg(ax, ay, az, bx, by, bz, w * 3.2, RAILC, 0.9, a * 0.35, 1, 1, 0.0); L.seg(ax, ay, az, bx, by, bz, Math.max(4, w * 1.1), RAILC, 1.8, a, 1, 1, 0.45); break;   // rail: hair-thin core in a wide faint sheath
+          case 1: L.seg(ax, ay, az, bx, by, bz, w * 1.6, RAILC, 0.9, a * 0.2, 1, 1, 0.0); L.seg(ax, ay, az, bx, by, bz, Math.max(4, w * 1.1), RAILC, 1.8, a, 1, 1, 0.45); break;   // rail: hair-thin core in a wide faint sheath
           case 2: L.seg(ax, ay, az, bx, by, bz, w * 4, c, 2, a, 1, 1, 0.3, LINE.FLAME, st.sd); break;
           case 3: L.seg(ax, ay, az, bx, by, bz, w * 4, c.r + c.g + c.b > 0.3 ? c : VOIDC, 2, a, 1, 1, 0.42, LINE.VOID); break;
           case 4: L.seg(ax, ay, az, bx, by, bz, w * 2.2, WHITE, 1.6, a, 0.15, 1, 0.4); break;                                   // sniper tracer: brightest where it lands

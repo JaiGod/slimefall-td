@@ -48,7 +48,7 @@ PALETTE = {
     'crystal_amber':  ('#ffb23f', 0.0, 0.1, 0.94), 'crystal_green': ('#6dff8c', 0.0, 0.1, 0.88), 'crystal_rose': ('#ff6fb5', 0.0, 0.1, 0.88),
     'glass':          ('#cfe9f5', 0.0, 0.05, 0.2), 'obsidian':    ('#2a2440', 0.3, 0.15, 0),
     # energy (strongly emissive — use sparingly, for the working element of the tower)
-    'glow_fire':    ('#ff6a1f', 0.0, 0.4, 1.6), 'glow_ember':   ('#ffc24a', 0.0, 0.4, 1.58), 'glow_electric': ('#fff27a', 0.0, 0.3, 1.6),
+    'glow_fire':    ('#ff5a14', 0.0, 0.4, 1.3), 'glow_ember':   ('#ffab2e', 0.0, 0.4, 1.2), 'glow_electric': ('#fff27a', 0.0, 0.3, 1.6),
     'glow_plasma':  ('#5fd7ff', 0.0, 0.3, 1.6), 'glow_arcane':  ('#c08bff', 0.0, 0.3, 1.6), 'glow_void':     ('#b14dff', 0.0, 0.3, 1.6),
     'glow_poison':  ('#9bff3d', 0.0, 0.3, 1.42), 'glow_holy':    ('#fff3c2', 0.0, 0.3, 1.58), 'glow_red':      ('#ff3b4e', 0.0, 0.3, 1.6),
     'void_black':   ('#05030a', 0.0, 0.6, 0),

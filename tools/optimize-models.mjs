@@ -26,7 +26,6 @@ let before = 0, after = 0, done = 0;
 for (const f of files) {
   const doc = await io.read(f), size = statSync(f).size;
   if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === 'EXT_meshopt_compression')) { before += size; after += size; continue; }
-  doc.getLogger().setLevel(3); // warnings only
   await doc.transform(dedup(), weld(), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeColor: 8 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await io.write(f, doc); before += size; after += statSync(f).size; done++;
   console.log(`${relative(root, f)}  ${(size / 1024).toFixed(0)} KB → ${(statSync(f).size / 1024).toFixed(0)} KB`);

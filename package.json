@@ -26,8 +26,12 @@
     "@capacitor/cli": "^6.1.2",
     "@capacitor/core": "^6.1.2",
     "@capacitor/ios": "^6.1.2",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "electron": "^31.7.7",
     "electron-builder": "^25.1.8",
+    "meshoptimizer": "^1.3.0",
     "playwright-core": "1.49",
     "three": "^0.170.0"
   },

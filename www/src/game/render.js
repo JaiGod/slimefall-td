@@ -189,6 +189,27 @@ export class Renderer {
     }
 
     // rings (explosions, pulses, auras)
+    // siege-tower area effects and sustained beams (the 3D renderer draws these far more richly)
+    for (const z of g.zones) {
+      if (z.dead) continue; const k = Math.min(1, z.life / Math.max(0.01, z.max) * 3);
+      if (z.type === 'blackhole') {
+        x.globalAlpha = 0.18 * k; x.fillStyle = '#b14dff'; x.beginPath(); x.arc(z.x, z.y, z.pullR || z.r * 2, 0, TAU); x.fill();
+        x.globalAlpha = k; x.fillStyle = '#05030a'; x.beginPath(); x.arc(z.x, z.y, z.r, 0, TAU); x.fill();
+        x.strokeStyle = '#d9a6ff'; x.lineWidth = 2.5; x.beginPath(); x.ellipse(z.x, z.y, z.r * 1.5, z.r * 0.55, this.t * 2, 0, TAU); x.stroke();
+      } else if (z.type === 'firepool') {
+        x.globalAlpha = 0.45 * k; x.fillStyle = '#ff6a1f'; x.beginPath(); x.arc(z.x, z.y, z.r, 0, TAU); x.fill();
+        x.globalAlpha = 0.6 * k; x.fillStyle = '#ffc24a'; x.beginPath(); x.arc(z.x, z.y, z.r * 0.55, 0, TAU); x.fill();
+      } else if (z.type === 'staticfield' && z.on !== false && z.r > 0) {
+        x.globalAlpha = 0.12; x.fillStyle = '#5fd7ff'; x.beginPath(); x.arc(z.x, z.y, z.r, 0, TAU); x.fill();
+        x.globalAlpha = 0.5; x.strokeStyle = '#fff27a'; x.lineWidth = 1.5; x.setLineDash([6, 8]); x.lineDashOffset = -this.t * 40; x.beginPath(); x.arc(z.x, z.y, z.r, 0, TAU); x.stroke(); x.setLineDash([]);
+      }
+    }
+    x.globalAlpha = 1;
+    for (const t of g.towers) if (t.beamTo) for (const b of t.beamTo) {
+      const w = 3 + (t.heat || 0) * 6; x.lineCap = 'round';
+      x.strokeStyle = 'rgba(255,106,31,.55)'; x.lineWidth = w * 2; x.beginPath(); x.moveTo(t.x, t.y); x.lineTo(b.x, b.y); x.stroke();
+      x.strokeStyle = '#fff3c2'; x.lineWidth = w * 0.6; x.beginPath(); x.moveTo(t.x, t.y); x.lineTo(b.x, b.y); x.stroke();
+    }
     for (const r of g.rings) { x.strokeStyle = r.color; x.globalAlpha = Math.max(0, r.life * 2.5); x.lineWidth = 3; x.beginPath(); x.arc(r.x, r.y, r.r, 0, TAU); x.stroke(); }
     x.globalAlpha = 1;
     // aura towers show a soft field
@@ -217,9 +238,12 @@ export class Renderer {
     const wob = Math.sin(this.t * (d.big ? 5 : 11) + e.wob) * (e.stunT > 0 ? 0 : 0.08);
     const jumpY = e.jump > 0 ? -Math.sin((e.jump / 0.4) * Math.PI) * 30 : 0;
     const flip = Math.cos(e.a) < -0.1 ? -1 : 1;
+    const lift = e.fly ? (e.alt || 40) * 0.45 : 0; // flyers hover above their ground shadow
     x.save(); x.translate(e.x, e.y + jumpY);
     // ground shadow
     x.fillStyle = 'rgba(0,0,0,.2)'; x.beginPath(); x.ellipse(0, d.r * 0.85 - jumpY, d.r * 0.85, d.r * 0.28, 0, 0, TAU); x.fill();
+    if (lift) x.translate(0, -lift);
+    if (e.shield > 0) { x.strokeStyle = '#7fe0ff'; x.globalAlpha = 0.35 + 0.5 * (e.shield / Math.max(1, e.shieldMax)); x.lineWidth = 2; x.beginPath(); x.arc(0, 0, d.r + 5, 0, TAU); x.stroke(); x.globalAlpha = 1; }
     if (e.phase) x.globalAlpha = 0.42;
     x.scale(flip * (1 + wob), 1 - wob);
     x.drawImage(spr, -spr.width / 2, -spr.height / 2);

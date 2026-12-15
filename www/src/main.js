@@ -66,6 +66,7 @@ class App {
 
   /** Switch top-level screen ('title' | 'world' | 'game' | 'page'). */
   show(name, ...args) {
+    if (this.pendingUpdate && name !== 'game') { this.save?.(true); location.reload(); return; }   // a new version arrived during a game
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + (name === 'game' ? 'game' : 'menu')));
     if (name !== 'game') { audio.setMood('menu', 0.35); Menus[name](this, ...args); }
   }
@@ -274,7 +275,19 @@ window.addEventListener('DOMContentLoaded', () => {
   window.app = new App();
   $('#version').textContent = 'v' + VERSION;
   $('#loading')?.remove();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.hostname.match(/^(localhost|127\.)/)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.hostname.match(/^(localhost|127\.)/)) {
+    // A returning player's page may have been served by the previous version's worker. When the new one takes over,
+    // reload once so every file comes from the same release (old and new modules must never run together).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return; reloaded = true;
+      try { window.app?.save?.(true); } catch { /* best effort */ }
+      if (!window.app?.game || window.app.game.over) location.reload();
+      else window.app.pendingUpdate = true;    // mid-game: the reload waits for the menu (see show())
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update?.()).catch(() => {});
+  }
 });
 // keep for debugging in console
 export { App, TOWERS, DIFFICULTIES };

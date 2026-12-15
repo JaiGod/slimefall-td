@@ -3,7 +3,7 @@
  * never hard-coded inside engine logic.
  */
 
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.1';
 export const W = 1280;            // logical field width  (32 grid units * 40px)
 export const H = 720;             // logical field height (18 grid units * 40px)
 export const GRID = 40;           // map authoring unit

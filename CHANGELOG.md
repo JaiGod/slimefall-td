@@ -1,6 +1,10 @@
 # 📝 Changelog
 
-## v2.2.0 (unreleased) ✦ Paragons
+## v2.2.1 🔧 Updates that arrive whole
+### Fixed
+- **No music or sound for returning players.** The offline cache refilled itself through the browser's own HTTP cache, so after the 2.2 update it could store old 2.1 files under the new version. Those players kept running 2.1, which asked for music files that 2.2 had replaced, so nothing played and the settings looked broken. The service worker now always fetches a release fresh, loads code network-first (the cache is only the offline fallback), and the page reloads once when a new version takes over (mid-game it waits for the menu).
+
+## v2.2.0 ✦ Paragons
 Every tower can ascend, an eye opens over the road, the Sun God Temple gets a crimson partner, and the slimes answer.
 
 ### New

@@ -1,6 +1,6 @@
 {
   "name": "slimefall-td",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "type": "module",
   "description": "Slimefall TD — an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",

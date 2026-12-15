@@ -3,7 +3,7 @@
  * with no connection after the first visit (and installs as a PWA).
  * Bump CACHE when releasing to force clients onto the new version.
  */
-const CACHE = 'slimefall-v2.2.0';
+const CACHE = 'slimefall-v2.2.1';
 // App shell: code, styles and the 3D engine — every file under src/, css/ and vendor/. This list is GENERATED:
 // run `node scripts/check-release.mjs --fix` after adding or removing a file (`npm test` fails when it is stale).
 // Models are fetched into the cache in the background after install; music is cached the first time a track plays.
@@ -36,7 +36,8 @@ const SHELL = [
   './vendor/three/shaders/OutputShader.js', './vendor/three/three.module.min.js', './vendor/three/utils/BufferGeometryUtils.js',
   './vendor/three/utils/SkeletonUtils.js', './assets/models/manifest.json',
 ];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+// cache: 'reload' skips the browser's HTTP cache, so a release never stores a stale copy of a file next to fresh ones (mixed versions break the game)
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('slimefall-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
   warmModels(); // not awaited: the game is playable at once, the models arrive behind it
@@ -50,7 +51,7 @@ async function warmModels() {
     const sprites = await (await fetch('./assets/sprites/index.json')).json().catch(() => null);
     if (sprites) { await cache.add('./assets/sprites/index.json').catch(() => {}); for (const m of Object.values(sprites.models || {})) if (m.file) list.push('./assets/sprites/' + m.file); }
     let i = 0;
-    const next = async () => { while (i < list.length) { const url = list[i++]; if (!(await cache.match(url))) await cache.add(url).catch(() => {}); } };
+    const next = async () => { while (i < list.length) { const url = list[i++]; if (!(await cache.match(url))) await cache.add(new Request(url, { cache: 'reload' })).catch(() => {}); } };
     await Promise.all([next(), next(), next()]);
   } catch { /* offline or interrupted: models are still cached one by one as the game loads them */ }
 }
@@ -69,12 +70,36 @@ async function ranged(req) {
   return new Response(buf.slice(start, end + 1), { status: 206, headers: { 'Content-Type': full.headers.get('Content-Type') || 'audio/mpeg', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1) } });
 }
 
+/** Code, styles and pages go network-first (an update arrives in one piece the moment it is deployed; the cache is the offline
+ * fallback). Models, sprites, the 3D engine and sounds rarely change and are large, so they stay cache-first. */
+const FRESH = /\/(src|css)\/|\.(html|js|css|json|webmanifest)$|\/$/;
+const STATIC = /\/(assets|vendor)\//;
+async function networkFirst(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(req, { cache: 'no-cache' });
+    if (res.ok && res.status === 200) cache.put(req, res.clone());
+    return res;
+  } catch {
+    const hit = await cache.match(req, { ignoreSearch: true });
+    if (hit) return hit;
+    if (req.mode === 'navigate') { const shell = await cache.match('./index.html'); if (shell) return shell; }
+    return Response.error();
+  }
+}
+async function cacheFirst(req) {
+  const cache = await caches.open(CACHE), hit = await cache.match(req, { ignoreSearch: true });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok && res.status === 200) cache.put(req, res.clone());
+  return res;
+}
+
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (e.request.headers.has('range')) { if (url.origin === location.origin && url.pathname.includes('/assets/music/')) e.respondWith(ranged(e.request).catch(() => fetch(e.request))); return; }
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((res) => {
-    if (res.ok && res.status === 200 && url.origin === location.origin) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-    return res;
-  }).catch(() => (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))); // offline: only a page load falls back to the app shell — never hand HTML to a script, model or audio request
+  if (url.origin !== location.origin) return;   // never touch other sites' requests
+  if (e.request.headers.has('range')) { if (url.pathname.includes('/assets/music/')) e.respondWith(ranged(e.request).catch(() => fetch(e.request))); return; }
+  const fresh = e.request.mode === 'navigate' || (FRESH.test(url.pathname) && !STATIC.test(url.pathname)) || url.pathname.endsWith('/assets/models/manifest.json') || url.pathname.endsWith('/assets/sprites/index.json');
+  e.respondWith((fresh ? networkFirst : cacheFirst)(e.request).catch(() => Response.error()));
 });

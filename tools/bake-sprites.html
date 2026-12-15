@@ -1,0 +1,224 @@
+<!doctype html>
+<!-- Sprite baker for the Classic 2D renderer. Driven by tools/bake-sprites.mjs; see the header of that file. -->
+<html><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Sprite baker</title>
+<style>html,body{margin:0;background:#222}canvas{display:block}</style>
+<script>window.__ASSET_BASE = '../www/assets/';</script>
+<script type="importmap">{ "imports": { "three": "../www/vendor/three/three.module.min.js" } }</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { Assets } from '../www/src/game/render3d/assets.js';
+import { TowerView } from '../www/src/game/render3d/towers.js';
+import { bake as bakePropGeo } from '../www/src/game/render3d/env/props.js';
+
+/*
+ * PROJECTION (shared with www/src/game/render2d/sprites.js through index.json):
+ * an orthographic camera from the south at elevation E, with its vertical extent stretched by 1/sin(E), so that the
+ * GROUND maps 1:1 onto the 2D field (a footprint is exactly where the simulation thinks it is) and a point h units up
+ * is drawn h·cot(E) units higher on screen. S pixels per logical unit.
+ */
+const q = new URLSearchParams(location.search);
+const E = (+q.get('elev') || 60) * Math.PI / 180, COT = 1 / Math.tan(E), S = +q.get('s') || 2.5, SH_S = 0.5;   // shadows are stored at half resolution
+const M = 22, CW = 640, CH = 720, OX = CW / 2, OY = CH * 0.62;                                                 // render canvas; origin's pixel
+const SUN = new THREE.Vector3(-0.62, 1, 0.42).normalize();                                                    // meadow sun (front-left), as in render3d/env/themes.js
+
+const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+gl.setPixelRatio(1); gl.setSize(CW, CH, false); gl.setClearColor(0x000000, 0);
+gl.outputColorSpace = THREE.SRGBColorSpace; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
+gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(gl.domElement);
+const scene = new THREE.Scene();
+// sky gradient for reflections (metal and crystal), like EnvLayer.bakeSky with the meadow palette
+{
+  const s = new THREE.Scene(), mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uSun: { value: SUN } },
+    vertexShader: 'varying vec3 vD; void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uSun; varying vec3 vD; void main() { vec3 d = normalize(vD); vec3 top = vec3(0.16,0.42,0.84), hor = vec3(0.69,0.86,1.0), low = vec3(0.21,0.46,0.16); vec3 c = d.y > 0.0 ? mix(hor, top, pow(d.y, 0.55)) : mix(hor, low, pow(-d.y, 0.4)); c += vec3(7.0,6.5,5.6) * pow(max(dot(d, uSun), 0.0), 60.0); gl_FragColor = vec4(c, 1.0); }' });
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), mat));
+  const pm = new THREE.PMREMGenerator(gl); scene.environment = pm.fromScene(s, 0.02).texture; scene.environmentIntensity = 0.5; pm.dispose();
+}
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x5f7a45, 0.68);
+const sun = new THREE.DirectionalLight(0xfff0d2, 2.75); sun.position.copy(SUN).multiplyScalar(600); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -130, near: 100, far: 1300 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6; sun.shadow.radius = 3;
+scene.add(hemi, sun, sun.target);
+const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 1 })); catcher.receiveShadow = true; scene.add(catcher);
+
+const cam = new THREE.OrthographicCamera(-OX / S, (CW - OX) / S, OY * Math.sin(E) / S, -(CH - OY) * Math.sin(E) / S, 1, 4000);
+cam.position.set(0, Math.sin(E) * 1500, Math.cos(E) * 1500); cam.lookAt(0, 0, 0);
+// a camera looking at the origin puts it at the canvas centre; the frustum above is offset instead, so the origin lands on (OX, OY)
+cam.updateProjectionMatrix();
+/** logical (x, h, z) → render-canvas pixel */
+const proj = (x, h, z) => [OX + x * S, OY + (z - h * COT) * S];
+
+const ctx = { THREE, M, scene, assets: new Assets(), time: 0 };
+const read = document.createElement('canvas'); read.width = CW; read.height = CH; const rg = read.getContext('2d', { willReadFrequently: true });
+
+/** Grab the current WebGL frame; mode 'body' (as is), 'shadow' (alpha only, stored as black), 'glow' (black → transparent, for additive drawing). */
+function grab(mode) {
+  rg.clearRect(0, 0, CW, CH); rg.drawImage(gl.domElement, 0, 0);
+  const img = rg.getImageData(0, 0, CW, CH), d = img.data;
+  if (mode === 'glow') for (let i = 0; i < d.length; i += 4) { const m = Math.max(d[i], d[i + 1], d[i + 2]); if (m < 10 || d[i + 3] === 0) { d[i + 3] = 0; continue; } d[i] = Math.min(255, d[i] * 255 / m); d[i + 1] = Math.min(255, d[i + 1] * 255 / m); d[i + 2] = Math.min(255, d[i + 2] * 255 / m); d[i + 3] = m; }
+  if (mode === 'shadow') for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 0; }
+  let x0 = CW, y0 = CH, x1 = -1, y1 = -1;
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (d[(y * CW + x) * 4 + 3] > 3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(CW - 1, x1 + 1); y1 = Math.min(CH - 1, y1 + 1);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  if (mode === 'shadow') {                                   // half resolution: shadows are soft anyway
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(img, -x0, -y0, x0, y0, w, h);
+    const o = document.createElement('canvas'); o.width = Math.ceil(w * SH_S); o.height = Math.ceil(h * SH_S); const og = o.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(c, 0, 0, o.width, o.height);
+    return { c: o, x0, y0, w, h, scale: SH_S };
+  }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(img, -x0, -y0, x0, y0, w, h);
+  return { c, x0, y0, w, h, scale: 1 };
+}
+
+/** Shelf-pack frames into one atlas canvas. frames: [{ c }] → sets f.ax, f.ay */
+function pack(frames, maxW = 1024) {
+  const sorted = [...frames].sort((a, b) => b.c.height - a.c.height);
+  let x = 0, y = 0, rowH = 0, W = 0;
+  for (const f of sorted) { const w = f.c.width + 2, h = f.c.height + 2; if (x + w > maxW) { x = 0; y += rowH; rowH = 0; } f.ax = x + 1; f.ay = y + 1; x += w; rowH = Math.max(rowH, h); W = Math.max(W, x); }
+  const atlas = document.createElement('canvas'); atlas.width = Math.max(4, W); atlas.height = Math.max(4, y + rowH); const ag = atlas.getContext('2d');
+  for (const f of frames) ag.drawImage(f.c, f.ax, f.ay);
+  return atlas;
+}
+/** Frame record in logical units relative to an anchor pixel (ax0, ay0) of the render canvas. */
+const rec = (f, ax0, ay0) => f && ({ r: [f.ax, f.ay, f.c.width, f.c.height], o: [+((f.x0 - ax0) / S).toFixed(2), +((f.y0 - ay0) / S).toFixed(2)], s: [+(f.w / S).toFixed(2), +(f.h / S).toFixed(2)] });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function isShown(o) { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; }
+
+/** geometry restricted to triangles whose bone is (in ? inside : outside) `set` */
+function filtered(geo, set, inside) {
+  const si = geo.attributes.skinIndex, I = geo.index.array, out = [];
+  for (let i = 0; i < I.length; i += 3) if (set.has(si.getX(I[i])) === inside) out.push(I[i], I[i + 1], I[i + 2]);
+  if (!out.length) return null;
+  const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(out); return g;
+}
+
+async function loadView(defId) {
+  const v = new TowerView(ctx, defId, '#888', '❔'); v.born = 1; scene.add(v.group);
+  for (let i = 0; i < 400 && !v.model && !v.missing; i++) { v.animate(0, 0, { angle: 0, recoil: 0, aims: true }); await sleep(20); }
+  return v;
+}
+
+/** One tower/hero/fusion: every level → shadow, body, glow (+ turret body/glow) frames. */
+async function bakeTower(defId, levels) {
+  const v = await loadView(defId); if (!v.model) { scene.remove(v.group); return null; }
+  const frames = [], meta = { levels: {} };
+  for (const lv of levels) {
+    v.setLevel(lv, true); v.animate(0, 0, { angle: 0, recoil: 0, aims: true, heat: 0 }); v.group.updateMatrixWorld(true);
+    const bones = v.mesh.skeleton?.bones || [], tset = new Set();
+    bones.forEach((b, i) => { for (let n = b; n; n = n.parent) if (n.name === 'turret') { tset.add(i); break; } });
+    const geo = v.geo, hasT = tset.size > 0 && v.turret;
+    const baseG = hasT ? filtered(geo, tset, false) : geo, turG = hasT ? filtered(geo, tset, true) : null;
+    const hasGlow = (() => { const a = geo.attributes.aPbr; for (let i = 0; i < a.count; i++) if (a.getW(i) > 0.01 || a.getZ(i) > 0.01) return true; return false; })();
+    const L = {};
+    const pass = (g, mode) => {
+      v.mesh.geometry = g; const m = v.mat;
+      m.colorWrite = mode !== 'shadow'; m.depthWrite = mode !== 'shadow'; catcher.visible = mode === 'shadow';
+      const lit = mode !== 'glow'; hemi.visible = sun.visible = lit; scene.environmentIntensity = lit ? 0.5 : 0;
+      sun.castShadow = mode === 'shadow'; v.mesh.castShadow = mode === 'shadow';
+      v.fx.set(mode === 'glow' ? 2.4 : 0, 1);
+      gl.shadowMap.needsUpdate = true; gl.render(scene, cam); return grab(mode);
+    };
+    const [ax0, ay0] = proj(0, 0, 0);
+    const fShadow = pass(baseG, 'shadow'), fBody = pass(baseG, 'body'), fGlow = hasGlow ? pass(baseG, 'glow') : null;
+    for (const f of [fShadow, fBody, fGlow]) if (f) frames.push(f);
+    L.shadow = rec(fShadow, ax0, ay0); if (L.shadow) { L.shadow.o = [+((fShadow.x0 - ax0) / S).toFixed(2), +((fShadow.y0 - ay0) / S).toFixed(2)]; }
+    L.body = rec(fBody, ax0, ay0); L.glow = rec(fGlow, ax0, ay0);
+    // the highest drawn point (for the level badge), in logical units above the anchor (negative = up)
+    L.top = fBody ? +((fBody.y0 - ay0) / S).toFixed(2) : -40;
+    if (hasT && turG) {
+      const tp = v.turret.getWorldPosition(new THREE.Vector3()), [px, py] = proj(tp.x, tp.y, tp.z);
+      // upright turrets (figures, birds, masts) cannot be turned in 2D without lying down: bake them at 8 headings instead
+      const P = turG.attributes.position, I = turG.index.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let i = 0; i < I.length; i++) { const j = I[i], x = P.getX(j), y = P.getY(j), z = P.getZ(j); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const upright = (y1 - y0) > 0.75 * Math.max(x1 - x0, z1 - z0);
+      const yaw0 = v.turret.rotation.y;
+      if (upright) {
+        const dirs = [];
+        for (let i = 0; i < 8; i++) {
+          v.turret.rotation.y = -(i * Math.PI) / 4; v.group.updateMatrixWorld(true);
+          const f = pass(turG, 'body'), gf = hasGlow ? pass(turG, 'glow') : null; if (f) frames.push(f); if (gf) frames.push(gf);
+          let mz = null; for (const o of v.muzzles) if (isShown(o)) { let inT = false; for (let n = o; n; n = n.parent) if (n === v.turret) inT = true; if (!inT) continue; const p = o.getWorldPosition(new THREE.Vector3()), [mx, my] = proj(p.x, p.y, p.z); mz = [+((mx - px) / S).toFixed(2), +((my - py) / S).toFixed(2)]; break; }
+          dirs.push({ f, gf, mz });
+        }
+        v.turret.rotation.y = yaw0; v.group.updateMatrixWorld(true);
+        L.turret = { dirs, pivot: [+((px - ax0) / S).toFixed(2), +((py - ay0) / S).toFixed(2)], h: +tp.y.toFixed(1) };
+        for (const d of dirs) if (d.f) L.top = Math.min(L.top, +((d.f.y0 - ay0) / S).toFixed(2));
+      } else {
+        const tBody = pass(turG, 'body'), tGlow = hasGlow ? pass(turG, 'glow') : null;
+        for (const f of [tBody, tGlow]) if (f) frames.push(f);
+        L.turret = { body: rec(tBody, px, py), glow: rec(tGlow, px, py), pivot: [+((px - ax0) / S).toFixed(2), +((py - ay0) / S).toFixed(2)], h: +tp.y.toFixed(1) };
+        if (tBody) L.top = Math.min(L.top, +((tBody.y0 - ay0) / S).toFixed(2));
+      }
+    }
+    // muzzles: base-relative, or turret-pivot-relative for those that turn with the turret (aimed along +x at bake time)
+    const mz = []; for (const o of v.muzzles) if (isShown(o)) {
+      const p = o.getWorldPosition(new THREE.Vector3()); let inT = false; for (let n = o; n; n = n.parent) if (n === v.turret) inT = true;
+      const [mx, my] = proj(p.x, p.y, p.z), ref = inT ? proj(...(() => { const tp = v.turret.getWorldPosition(new THREE.Vector3()); return [tp.x, tp.y, tp.z]; })()) : [ax0, ay0];
+      mz.push({ t: inT ? 1 : 0, o: [+((mx - ref[0]) / S).toFixed(2), +((my - ref[1]) / S).toFixed(2)], h: +p.y.toFixed(1) });
+    }
+    if (!mz.length) mz.push({ t: 0, o: [0, +(-v.top * M * 0.8 * COT).toFixed(2)], h: +(v.top * M * 0.8).toFixed(1) });
+    L.muzzles = mz;
+    meta.levels[lv] = L;
+    v.mesh.geometry = v.geo;
+    if (baseG !== geo) baseG?.dispose(); turG?.dispose();
+  }
+  // frames were pushed in the order the records were made; pack and then fill in atlas rects
+  const atlas = pack(frames);
+  const fix = (r, f) => { if (r && f) r.r = [f.ax, f.ay, f.c.width, f.c.height]; };
+  let k = 0; for (const lv of levels) {
+    const L = meta.levels[lv]; for (const key of ['shadow', 'body', 'glow']) if (L[key]) fix(L[key], frames[k++]);
+    if (L.turret?.dirs) { const [px, py] = proj(0, 0, 0), pv = L.turret.pivot, ax = px + pv[0] * S, ay = py + pv[1] * S; L.turret.dirs = L.turret.dirs.map((d) => { if (d.f) k++; if (d.gf) k++; return { body: rec(d.f, ax, ay), glow: rec(d.gf, ax, ay), mz: d.mz }; }); }
+    else if (L.turret) for (const key of ['body', 'glow']) if (L.turret[key]) fix(L.turret[key], frames[k++]);
+  }
+  v.mat.colorWrite = true; v.mat.depthWrite = true; v.dispose(); scene.remove(v.group);
+  return { atlas, meta };
+}
+
+/** One prop (scenery GLB) at `yaws` headings: shadow + body + glow frames; drawn at 1 m = M logical units, scaled at runtime. */
+async function bakeProp(key, yaws) {
+  const tpl = await ctx.assets.load(`props/${key}.glb`); if (!tpl) return null;
+  const geo = bakePropGeo(tpl), frames = [], meta = { yaws: [] };
+  const mats = { solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), flag: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: THREE.DoubleSide }),
+    glow: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, emissive: 0xffffff, emissiveIntensity: 0 }) };
+  mats.glow.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * 1.5;'); };
+  const grp = new THREE.Group(); grp.scale.setScalar(M); scene.add(grp);
+  for (const k of ['solid', 'flag', 'glow']) if (geo[k]) { const m = new THREE.Mesh(geo[k], mats[k]); m.castShadow = true; m.receiveShadow = k !== 'glow'; grp.add(m); }
+  const [ax0, ay0] = proj(0, 0, 0);
+  for (const yaw of yaws) {
+    grp.rotation.y = yaw; grp.updateMatrixWorld(true);
+    const pass = (mode) => {
+      for (const m of grp.children) { m.material.colorWrite = mode !== 'shadow'; m.material.depthWrite = mode !== 'shadow'; m.visible = mode !== 'glow' || m.material === mats.glow; }
+      catcher.visible = mode === 'shadow'; const lit = mode !== 'glow'; hemi.visible = sun.visible = lit; scene.environmentIntensity = lit ? 0.5 : 0; sun.castShadow = mode === 'shadow';
+      gl.shadowMap.needsUpdate = true; gl.render(scene, cam); return grab(mode);
+    };
+    const fS = pass('shadow'), fB = pass('body'), fG = geo.glow ? pass('glow') : null;
+    const Y = { shadow: fS, body: fB, glow: fG }; for (const f of [fS, fB, fG]) if (f) frames.push(f);
+    meta.yaws.push(Y);
+  }
+  const atlas = pack(frames);
+  meta.yaws = meta.yaws.map((Y) => ({ shadow: rec(Y.shadow, ax0, ay0), body: rec(Y.body, ax0, ay0), glow: rec(Y.glow, ax0, ay0) }));
+  scene.remove(grp); for (const k in geo) geo[k]?.dispose(); for (const m of Object.values(mats)) m.dispose();
+  return { atlas, meta };
+}
+
+/** Bake a list of items → [{ id, data (webp data URL), meta }]. Items: "pebble", "hero:mossa", "fusion:steam", "prop:tree_oak", "set:portal". */
+window.__bake = async (items, quality = 0.9) => {
+  const out = [];
+  for (const id of items) {
+    const t0 = performance.now(); let r = null;
+    if (id.startsWith('prop:')) r = await bakeProp(id.slice(5), [0]);
+    else if (id.startsWith('set:')) r = await bakeProp(id.slice(4), [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i * Math.PI) / 4));
+    else r = await bakeTower(id, id.startsWith('fusion:') ? [3, 4, 5] : [1, 2, 3, 4, 5]);
+    if (!r) { out.push({ id, missing: true }); continue; }
+    out.push({ id, data: r.atlas.toDataURL('image/webp', quality), w: r.atlas.width, h: r.atlas.height, meta: r.meta, ms: Math.round(performance.now() - t0) });
+  }
+  return out;
+};
+window.__info = { E: +(E * 180 / Math.PI).toFixed(1), cot: COT, s: S, sun: SUN.toArray().map((v) => +v.toFixed(4)) };
+await ctx.assets.ready;
+window.__ready = true;
+</script>
+</body></html>

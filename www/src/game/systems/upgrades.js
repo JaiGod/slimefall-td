@@ -22,7 +22,7 @@ export class UpgradeManager {
       if (tiers.reduce((a, b) => a + b, 0) > MAX_TOTAL_TIERS) locked = 'Tier limit (7 total)';
       else if (tiers.filter((x) => x >= HIGH_TIER).length > 1) locked = 'Only one path can reach tier 3+';
       if (this.mods.has('tier3') && tiers[p] > 3) locked = 'Capped at tier 3';
-      if (this.cfg.maxTier && tiers[p] > this.cfg.maxTier) locked = `Capped at tier ${this.cfg.maxTier}`;
+      if (this.cfg.maxTier != null && tiers[p] > this.cfg.maxTier) locked = this.cfg.maxTier ? `Capped at tier ${this.cfg.maxTier}` : 'No upgrades in this challenge';
     }
     return { up, tier: next + 1, cost: this.price(up.cost, t.x, t.y, t.def.id), locked, path };
   }
@@ -68,6 +68,7 @@ export class UpgradeManager {
     const info = this.fusionFor(t); if (!info || !this.spend(info.cost)) return null;
     const { recipe: f, partner } = info;
     this.towers = this.towers.filter((x) => x !== t && x !== partner);
+    this.traps = this.traps.filter((x) => x.t !== t && x.t !== partner); // their webs and mushrooms go with them, as on a sale
     this.dropZones(t); this.dropZones(partner);
     const def = { id: 'fusion:' + f.id, name: f.name, emoji: f.emoji, color: f.color, kind: f.stats.kind, paths: [FUSION_PATH], desc: 'A fused tower of immense power.' };
     const nt = this.makeTower(def, (t.x + partner.x) / 2, (t.y + partner.y) / 2);

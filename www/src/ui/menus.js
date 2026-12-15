@@ -328,6 +328,10 @@ export function settingsBody(app, { ingame = false } = {}) {
     h('div.field', h('label', 'Graphics'),
       seg([{ v: '3d', label: '3D' }, { v: '3d-low', label: '3D, low detail' }, { v: '2d', label: 'Classic 2D' }], S.gfx || '3d', (v) => app.setGfx(v), 'gfx'),
       h('small.muted', 'Low detail turns off shadows and glow for older phones. Classic 2D is the original flat view.')),
+    // Walk mode (ui/explore.js): the HUD button and the V key do the same; this makes it findable from the pause menu
+    h('div.field', h('label', 'View'),
+      seg([{ v: 'top', label: 'Top-down' }, { v: 'explore', label: 'Walk' }], S.view || 'top', (v) => { if (app.explore) app.explore.set(v); else { S.view = v; app.save(); } }, 'view'),
+      h('small.muted', 'Walk around the battlefield at ground level (3D only). V switches at any time.')),
     h('div.set-row', tog('music', 'Music', (v) => audio.setMusic(v)), range('musicVol', 'Music volume', vol)),
     h('div.set-row', tog('sfx', 'Sound effects', (v) => audio.setSfx(v)), range('sfxVol', 'Sound effects volume', vol)),
     h('div.set-grid',
@@ -340,7 +344,7 @@ export function settingsBody(app, { ingame = false } = {}) {
       h('div.row', h('button.btn.small', { onclick: () => { const code = exportSave(p); navigator.clipboard?.writeText(code); modal('Export save', h('textarea.code', { readonly: true }, code), [{ label: 'Done' }]); } }, 'Export'),
         h('button.btn.small', { onclick: () => { const ta = h('textarea.code', { placeholder: 'Paste save code…' }); modal('Import save', ta, [{ label: 'Import', cls: 'primary', onclick: () => { try { Object.assign(p, importSave(ta.value)); app.save(true); toast('Save imported', 'good'); app.show('title'); } catch { toast('That save code is not valid', 'bad'); return false; } } }]); } }, 'Import'),
         h('button.btn.small.danger', { onclick: () => { if (confirm('Erase ALL progress? This cannot be undone.')) { Object.assign(p, defaultProfile()); app.save(true); app.show('title'); } } }, 'Erase progress')),
-      h('p.muted', 'Keyboard: Space starts a wave, F changes speed, 1/2/3 upgrade a path, Tab changes targeting, Del sells, Esc cancels or pauses, Shift+click places several.'),
+      h('p.muted', 'Keyboard: Space starts a wave, F changes speed, 1/2/3 upgrade a path, Tab changes targeting, Del sells, V walks, Esc cancels or pauses, Shift+click places several.'),
       h('p.muted', `Slimefall TD v${VERSION}. Original game, MIT licensed.`)],
     creditsBlock());
 }
@@ -410,7 +414,9 @@ export function challengeEditor(app, preset = null) {
   const mods = new Set(c.modifiers), banned = new Set(c.banned);
   const modBox = h('div.chipsel', MODIFIERS.map((m) => h('button.chipbtn' + (mods.has(m.id) ? '.on' : ''), { title: m.desc, onclick: (e) => { mods.has(m.id) ? mods.delete(m.id) : mods.add(m.id); e.currentTarget.classList.toggle('on'); } }, `${m.emoji} ${m.name}`)));
   const towBox = h('div.chipsel', TOWERS.map((t) => h('button.chipbtn' + (banned.has(t.id) ? '.off' : '.on'), { title: t.name, onclick: (e) => { banned.has(t.id) ? banned.delete(t.id) : banned.add(t.id); e.currentTarget.classList.toggle('off'); e.currentTarget.classList.toggle('on'); } }, t.emoji)));
-  const collect = () => ({ name: name.value, mapId: map.value, diff: diff.value, cash: +cash.value, lives: +lives.value, startWave: +sw.value, endWave: Math.max(+sw.value, +ew.value), modifiers: [...mods], banned: [...banned], heroAllowed: hero.checked, maxTier: +mt.value });
+  // a cleared or nonsense number field must not reach the game as NaN (a NaN wallet can never buy anything)
+  const n = (el, def, min, max) => { const v = Math.round(+el.value); return Number.isFinite(v) && el.value !== '' ? Math.min(max, Math.max(min, v)) : def; };
+  const collect = () => { const s = n(sw, 1, 1, 200); return { name: name.value, mapId: map.value, diff: diff.value, cash: n(cash, 700, 0, 1e7), lives: n(lives, 150, 1, 10000), startWave: s, endWave: Math.max(s, n(ew, 40, 1, 300)), modifiers: [...mods], banned: [...banned], heroAllowed: hero.checked, maxTier: n(mt, 5, 0, 5) }; };
   const play = (cc) => app.startGame({ ...cc, mode: 'challenge', seed: hashStr(JSON.stringify(cc)) });
   modal('🏁 Challenge Editor', h('div.editor',
     h('label', 'Name', name), h('div.grid2', h('label', 'Map', map), h('label', 'Difficulty', diff), h('label', 'Start cash', cash), h('label', 'Lives', lives), h('label', 'Start wave', sw), h('label', 'End wave', ew), h('label', 'Max tier', mt), h('label.ck', hero, ' Heroes allowed')),

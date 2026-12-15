@@ -55,7 +55,9 @@ export class TowerManager {
     const t = { id: nextId(), def, x, y, tiers: [0, 0, 0], target: Math.max(0, TARGET_MODES.indexOf(def.aim)) /* def.aim: default targeting mode */, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
       frenzyT: 0, frenzyX: 1, abilityCds: {}, orbA: 0, orbHits: new Map(), minions: 0, traps: 0, recoil: 0, base: null, eff: null, buffs: {},
       // siege state: sustained-fire intensity, sustained beam end points, shot counter, open singularities, molten pools, ability timers
-      heat: 0, beamTo: null, shots: 0, holes: 0, pools: 0, meltT: 0, tempestT: 0 };
+      heat: 0, beamTo: null, shots: 0, holes: 0, pools: 0, meltT: 0, tempestT: 0,
+      // sun temple: radiance 0..1 (offerings), offering points and $ offered, firing window, sun-fires, Wrath timers
+      radiance: 0, offerPts: 0, offered: 0, solarT: 0, fires: 0, wrathT: 0, wrathN: 0 };
     this.computeBase(t);
     t.pathSamples = [];
     for (let pi = 0; pi < this.paths.length; pi++) for (const s of this.paths[pi].samples) {
@@ -100,8 +102,11 @@ export class TowerManager {
     e.rate = s.rate / rateBoost * (t.frenzyT > 0 ? t.frenzyX : 1);
     e.range = s.range * Math.max(0.5, 1 + this.G.range + (Wx.range || 0) + vet + (b.range || 0));
     if (s.sniper || s.global) e.range = 9999;
-    e.dmg = s.dmg > 0 ? s.dmg + this.G.dmg + (b.dmg || 0) : s.dmg;
-    if (s.mDmg) e.mDmg = s.mDmg + (b.dmg || 0);
+    // flat damage from supports and relics can at most double a tower's own damage per hit: before 2.1 a +7 Avatar of
+    // Valor turned 1-damage rapid towers (and every Inferno tick) into 8× towers
+    const flat = this.G.dmg + (b.dmg || 0);
+    e.dmg = s.dmg > 0 ? s.dmg + Math.min(flat, s.dmg) : s.dmg;
+    if (s.mDmg) e.mDmg = s.mDmg + Math.min(b.dmg || 0, s.mDmg);
     e.pierce = s.pierce + (b.pierce || 0);
     e.trapPierce = (s.trapPierce || 0) + (b.pierce || 0) * 2;
     e.detect = s.detect || b.detect || this.G.detectAll;
@@ -109,6 +114,10 @@ export class TowerManager {
     e.speed = s.speed * (1 + this.G.projSpeed);
     e.crit = (s.crit || 0) + this.G.crit; e.critMul = s.critMul || 2;
     e.dmgMul = (1 + vet) * this.G.dmgMul;
+    if (s.kind === 'solar') { // Sun God Temple: offerings make the whole beam stronger, faster and wider (systems/temple.js)
+      const R = (t.radiance = Math.min(1, (t.offerPts || 0) / (s.offerCap || 1))), k = 1 + (s.radMax || 0) * R;
+      e.dmgMul *= k; e.rate /= k; e.pierce += Math.round(12 * R); e.lineW = (s.lineW || 12) + 6 * R;
+    }
     t.eff = e;
   }
 

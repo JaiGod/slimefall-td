@@ -7,7 +7,7 @@ import { ENEMIES, REGEN_PARENT, REGEN_RANK, SHIELD, rbe, summonType } from '../.
 import { endlessScale } from '../../data/waves.js';
 import { Path } from '../path.js';
 import { dist2, TAU, clamp } from '../../util.js';
-import { nextId, CELL, COLS, ROWS, BOSS_HP } from './common.js';
+import { nextId, CELL, COLS, ROWS, BOSS_HP, BOSS_BASE, BOSS_GROWTH } from './common.js';
 
 /**
  * Air lane for one road: a straight line from the road's spawn to its exit. When that line barely crosses the
@@ -23,29 +23,48 @@ function airLane(path) {
   return new Path(straight >= 480 ? [a, b] : [a, [W / 2, H / 2], b]);
 }
 
+/** Wave from which the per-wave HP growth (`hpWave` in DIFFICULTIES) starts. */
+export const HP_WAVE_FROM = 12;
+
 export class EnemyManager {
+  /** A boss's HP at a given wave (also used by the boss bar and the balance bot). */
+  bossHp(type, wave) {
+    return BOSS_BASE * Math.pow(Math.max(20, wave) / 20, BOSS_GROWTH) * (BOSS_HP[type] || 1) * (this.diff.bossX || this.diff.hpX) * (this.mods.has('tough') ? 1.5 : 1);
+  }
+
+  /**
+   * HP multiplier for a non-boss slime. Since 2.1 it applies to every layer (a 1-HP layer becomes 1.2 HP: damage that
+   * overflows into the next layer keeps this smooth), so difficulty and the wave number scale the threat without adding
+   * layers — which would also add pop cash. `hpWave` grows it each wave after HP_WAVE_FROM.
+   */
   enemyHpScale(def) {
-    const es = endlessScale(this.wave).hp;
-    let s = this.diff.hpX * es * (1 + this.G.enemyHp);
+    const es = endlessScale(this.wave).hp, D = this.diff;
+    // the difficulty's HP multiplier phases in over the first HP_WAVE_FROM waves, so every difficulty opens the same way
+    const base = 1 + (D.hpX - 1) * Math.min(1, this.wave / HP_WAVE_FROM);
+    let s = base * (1 + (D.hpWave || 0) * Math.max(0, this.wave - HP_WAVE_FROM)) * es * (1 + this.G.enemyHp);
     if (def.big && this.mods.has('tough')) s *= 1.5;
     if (this.wave > 60 && def.big) s *= 1 + (this.wave - 60) * 0.02;
     return s;
   }
 
+  enemySpeed(def, swift) { return def.speed * this.diff.speedX * endlessScale(this.wave).speed * (swift ? 1.45 : 1) * (this.mods.has('fast') ? 1.25 : 1); }
+
   spawnEnemy(type, pi, d, flags = {}, origin = null) {
     if (this.enemies.length >= MAX_ENEMIES) return null;
     const def = ENEMIES[type];
     let hp = def.hp, hpX = 1;
-    if (def.boss) hp = 520 * Math.pow(Math.max(20, flags.bossWave || this.wave) / 20, 2.3) * (BOSS_HP[type] || 1) * this.diff.hpX * (this.mods.has('tough') ? 1.5 : 1);
-    else if (def.hp > 1) hp = def.hp * (hpX = this.enemyHpScale(def));
+    if (def.boss) hp = this.bossHp(type, flags.bossWave || this.wave);
+    // one-HP layers keep exactly 1 HP through the opening waves: 1.01 HP would take two hits from every 1-damage tower
+    else if (!def.fragile && (def.hp > 1 || this.wave > HP_WAVE_FROM)) hp = def.hp * (hpX = this.enemyHpScale(def));
     if (flags.fortified) { hp *= 2; hpX *= 2; }
-    let speed = def.speed * this.diff.speedX * endlessScale(this.wave).speed * (flags.swift ? 1.45 : 1) * (this.mods.has('fast') ? 1.25 : 1);
+    const speed = this.enemySpeed(def, flags.swift);
     const e = { id: nextId(), type, def, hp, maxHp: hp, d, pi, x: -100, y: -100, a: 0, r: def.r, baseSpeed: speed, curSpeed: speed,
       phase: !!flags.phase && !def.big, regen: !!flags.regen && !def.big, fortified: !!flags.fortified, swift: !!flags.swift,
       shiny: !def.big && !def.rare && this.rng() < 1 / 600, slowF: 0, slowT: 0, stunT: 0, dot: 0, dotT: 0, dotTick: 0, dotType: null, dotSrc: null,
       armor: def.armor || 0, brittle: false, shieldT: 0, half: false, phaseIdx: 0, aiT: 1 + this.rng() * 3, regenT: 0, origin: origin || type,
       dead: false, hitT: 0, fly: !!def.fly, alt: def.fly ? def.alt || 40 : 0, shield: 0, shieldMax: 0, shieldCd: 0, shieldFx: 0, shieldBreakT: 0,
-      healing: false, blinkT: 0, blinkFx: 0, casts: 0, castT: 0, jump: 0, wob: this.rng() * TAU, rank: rbe(type), pumpkin: this.season?.id === 'spooky' && this.rng() < 0.15, flags };
+      healing: false, blinkT: 0, blinkFx: 0, casts: 0, castT: 0, jump: 0, wob: this.rng() * TAU, rank: rbe(type), hk: 0, pumpkin: this.season?.id === 'spooky' && this.rng() < 0.15, flags };
+    e.hk = e.id; // "hit key": layered children inherit it (combat.pop) so per-slime hit cooldowns (blades, minions) see one slime, not a fresh one per layer
     if (def.big) e.big = true;
     if (def.shield) e.shield = e.shieldMax = def.shield * hpX;
     if (def.summon) e.aiT = def.summon.every * (0.5 + this.rng() * 0.5);
@@ -73,7 +92,8 @@ export class EnemyManager {
       // regen: regrow toward origin
       if (e.regen && REGEN_PARENT[e.type] && REGEN_RANK[e.type] < (REGEN_RANK[e.origin] ?? -1)) {
         e.regenT += dt;
-        if (e.regenT > 2.2) { e.regenT = 0; e.type = REGEN_PARENT[e.type]; e.def = ENEMIES[e.type]; e.hp = e.maxHp = e.def.hp; e.r = e.def.r; e.rank = rbe(e.type); e.baseSpeed = e.def.speed * this.diff.speedX * (e.swift ? 1.45 : 1); this.particles.burst(e.x, e.y, 5, { color: '#7CFC00', speed: 60 }); }
+        // regrow one layer: same HP scaling and speed modifiers as a freshly spawned slime of that type
+        if (e.regenT > 2.2) { e.regenT = 0; e.type = REGEN_PARENT[e.type]; e.def = ENEMIES[e.type]; e.hp = e.maxHp = e.def.hp * (this.wave > HP_WAVE_FROM ? this.enemyHpScale(e.def) : 1) * (e.fortified ? 2 : 1); e.r = e.def.r; e.rank = rbe(e.type); e.baseSpeed = this.enemySpeed(e.def, e.swift); this.particles.burst(e.x, e.y, 5, { color: '#7CFC00', speed: 60 }); }
       }
       // shield: recharges once the slime has gone SHIELD.delay seconds without taking any damage (burn/poison ticks count)
       if (e.shieldFx > 0) e.shieldFx -= dt;

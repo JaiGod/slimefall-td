@@ -16,6 +16,7 @@
  *   AbilitySystem   abilities and powers                     systems/abilities.js
  *   WeatherSystem   weather                                  systems/world.js
  *   CheckpointSystem mid-game save/restore                   systems/checkpoint.js
+ *   SunTempleSystem  Sun God Temple attacks + altar offerings systems/temple.js
  */
 import { STEP, DIFFICULTIES } from '../config.js';
 import { MAP_MAP, TIER_INFO } from '../data/maps.js';
@@ -35,6 +36,7 @@ import { EconomyManager } from './systems/economy.js';
 import { AbilitySystem } from './systems/abilities.js';
 import { WeatherSystem } from './systems/world.js';
 import { CheckpointSystem } from './systems/checkpoint.js';
+import { SunTempleSystem } from './systems/temple.js';
 
 export class Game {
   /**
@@ -122,6 +124,6 @@ export class Game {
   }
 }
 
-mixin(Game, TowerManager, UpgradeManager, AttackSystem, EnemyManager, CombatSystem, WaveManager, EconomyManager, AbilitySystem, WeatherSystem, CheckpointSystem);
+mixin(Game, TowerManager, UpgradeManager, AttackSystem, EnemyManager, CombatSystem, WaveManager, EconomyManager, AbilitySystem, WeatherSystem, CheckpointSystem, SunTempleSystem);
 
 export { FUSION_PATH, TIER_INFO, RESEARCH, applyMods, computeGlobals };

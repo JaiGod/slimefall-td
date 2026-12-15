@@ -18,6 +18,7 @@ import { W, H } from '../../../config.js';
 import { mulberry32 } from '../../../util.js';
 import { smooth, fbm, hash2, col } from './util.js';
 import { EXT } from './terrain.js';
+import { EYE } from '../towers.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color(), _n = new THREE.Matrix3();
 
@@ -52,7 +53,7 @@ function propMaterial(kind, U, opt = {}) {
   const sway = { value: opt.sway || 0 }, bob = { value: opt.bob || 0 }, glow = { value: opt.glow ?? 1.5 };
   mat.userData.glow = glow;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: U.time, uHaze: U.haze, uSway: sway, uBob: bob, uGlow: glow, uWind: U.wind });
+    Object.assign(s.uniforms, { uTime: U.time, uHaze: U.haze, uSway: sway, uBob: bob, uGlow: glow, uWind: U.wind, uEye: EYE });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uSway, uBob, uWind; attribute float aHaze; varying float vHaze;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vHaze = aHaze;
@@ -64,7 +65,9 @@ function propMaterial(kind, U, opt = {}) {
           transformed.z += bend * 0.6 * sin(uTime * 1.1 + ph * 1.7);
         #endif
         ${kind === 'flag' ? 'transformed += normal * sin(uTime * 5.0 + position.y * 4.0 + position.x * 5.0 + position.z * 5.0) * 0.07 * uWind;' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze; uniform float uGlow; varying float vHaze;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze; uniform float uGlow, uEye; varying float vHaze;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (uEye > 0.0 && fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25)) + 0.125) > smoothstep(14.0, 34.0, length(vViewPosition))) discard;   // Walk mode: screen-door fade right at the camera`)
       .replace('#include <emissivemap_fragment>', kind === 'glow' ? 'totalEmissiveRadiance = diffuseColor.rgb * uGlow;' : '')
       .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, vHaze);\n#include <tonemapping_fragment>');
   };

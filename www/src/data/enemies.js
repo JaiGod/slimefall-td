@@ -6,7 +6,7 @@
  *
  * Fields:
  *  hp, speed (px/s), r (radius), color, children[], immune[] (damage types),
- *  armor (flat reduction unless the hit has armor-pierce), big (behemoth),
+ *  armor (flat reduction unless the hit has armor-pierce), big (behemoth), fragile (HP never scales: one hit always pops it),
  *  boss (has phases), ai (special behaviour), cash (bonus on destroy)
  *
  * Specialist slimes — each one asks the player for a different answer — are described by data
@@ -45,7 +45,7 @@ export const ENEMIES = {
   duck:     { name: 'Rubber Duck', hp: 1, speed: 90, r: 12, color: '#ffe14d', children: [], cash: 1, secret: true },
 
   // ---- Specialists (fielded in squads by waves.js; see header) -----------
-  dart:     { name: 'Dartling',  hp: 1,   speed: 215, r: 8,  color: '#ff5533', children: [], cash: 3,
+  dart:     { name: 'Dartling',  hp: 1,   speed: 215, r: 8,  color: '#ff5533', children: [], cash: 3, fragile: true,
               squad: { cost: 3, gap: [0.2, 0.35], max: 70, intro: 6 },
               tip: 'Far faster than anything else, but a single hit pops it. Slow it, or cover the road with long range and traps.' },
   wisp:     { name: 'Wisp',      hp: 4,   speed: 72,  r: 10, color: '#cdb4ff', children: [], fly: true, alt: 40, cash: 6,

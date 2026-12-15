@@ -32,7 +32,7 @@ const ico = (name) => h('span.ico', { html: ICON[name] });
 export class Hud {
   constructor(app, game, renderer) {
     this.app = app; this.game = game; this.r = renderer; this.profile = app.profile;
-    this.ui = { placing: null, ghost: null, selected: null };
+    this.ui = { placing: null, ghost: null, selected: null, offering: null }; // offering: Sun Temple altar choice (docs/handoff/v21-balance.md)
     this.cat = CATEGORIES[0].id; this.uiT = 0; this.typed = '';
     this.track = new WeakMap();           // tower → { s: [time, dmg, …] ring over ~3 s, dps, wave0 }
     this.panel = new TowerPanel(this);
@@ -85,7 +85,11 @@ export class Hud {
     const wrap = this.fieldWrap; if (!wrap) return;
     const bw = wrap.clientWidth, bh = wrap.clientHeight;
     const scale = Math.min(bw / W, bh / H);
-    const cw = Math.floor(W * scale), ch = Math.floor(H * scale);
+    // both renderers take the whole play area: 3D fits the field into the frame with the land beyond it, Classic 2D
+    // centres the 16:9 field at a fixed scale and continues the ground, dimmed, into the margins (no black bars)
+    const fills = true;   // 3D frames the field in its own land; Classic 2D centres the field and dims the land around it
+    const cw = fills ? bw : Math.floor(W * scale), ch = fills ? bh : Math.floor(H * scale);
+    wrap.classList.toggle('fills', fills);
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * (this.profile.settings.retro ? 0.35 : 1);
     this.canvas.style.width = cw + 'px'; this.canvas.style.height = ch + 'px';
     this.r.resize(cw, ch, dpr, scale);
@@ -164,7 +168,10 @@ export class Hud {
   markPlacing() {
     const id = this.ui.placing;
     for (const c of this.el.body.querySelectorAll('.card')) c.classList.toggle('placing', c.dataset.id === id);
-    if (this.el.hint) this.el.hint.textContent = id ? 'Tap the field to build. Esc or tap the card again to cancel.' : 'Pick a tower, then tap the field. Hold a card for details.';
+    const walk = !!this.app.explore?.on, touch = matchMedia?.('(pointer: coarse)').matches;
+    if (this.el.hint) this.el.hint.textContent = id
+      ? (walk ? (touch ? 'Tap to build in front of you. Tap the card again to cancel.' : 'Press E or click to build in front of you. Esc to cancel.') : 'Tap the field to build. Esc or tap the card again to cancel.')
+      : 'Pick a tower, then tap the field. Hold a card for details.';
     this.fieldWrap.classList.toggle('placing', !!id);
   }
 
@@ -185,8 +192,31 @@ export class Hud {
   }
 
   // ───────────── selected tower ─────────────
-  select(t) { this.ui.selected = t; this.ui.placing = null; this.ui.ghost = null; this.fieldWrap.classList.remove('placing'); this.refreshShop(); }
-  deselect() { this.ui.selected = null; this.refreshShop(); }
+  select(t) { if (this.ui.offering && this.ui.offering.temple !== t) this.ui.offering = null; this.ui.selected = t; this.ui.placing = null; this.ui.ghost = null; this.fieldWrap.classList.remove('placing'); this.refreshShop(); }
+  deselect() { this.ui.selected = null; this.ui.offering = null; this.refreshShop(); }
+
+  // ───────────── Sun Temple offering ─────────────
+  /** Open the altar's offering choice: renderers highlight `ui.offering.candidates` / `.chosen` on the field. */
+  startOffering(t) {
+    const g = this.game; if (!g.isTemple(t)) return;
+    this.ui.offering = { temple: t, r: t.eff.altarR || 150, candidates: g.offeringsFor(t).map((o) => o.t), chosen: [] };
+    this.ui.placing = null; this.ui.ghost = null; this.markPlacing?.();
+    this.refreshShop();
+  }
+  toggleOffering(v) {
+    const off = this.ui.offering; if (!off || !off.candidates.includes(v)) return false;
+    const i = off.chosen.indexOf(v); if (i >= 0) off.chosen.splice(i, 1); else off.chosen.push(v);
+    audio.sfx('click'); this.refreshShop(); return true;
+  }
+  endOffering() { this.ui.offering = null; this.refreshShop(); }
+  /** Keep the offering choice in step with the field (towers sold, the temple gone, new towers in reach). */
+  syncOffering() {
+    const off = this.ui.offering, g = this.game; if (!off) return;
+    if (!g.towers.includes(off.temple) || this.ui.selected !== off.temple) { this.ui.offering = null; return; }
+    off.r = off.temple.eff.altarR || 150;
+    off.candidates = g.offeringsFor(off.temple).map((o) => o.t);
+    off.chosen = off.chosen.filter((v) => off.candidates.includes(v));
+  }
 
   /** Live damage per second: change in `t.dmgDone` over the last ~3 s of game time. */
   dpsOf(t) { return this.track.get(t)?.dps || 0; }
@@ -215,21 +245,31 @@ export class Hud {
       box.append(h('button.power', { title: `${POWERS[id].name}: ${POWERS[id].desc}`, 'aria-label': `${POWERS[id].name}, ${P[id]} left`, onclick: () => { if (P[id] > 0 && this.game.usePower(id)) { P[id]--; this.app.save(); audio.sfx('ability'); this.refreshPowers(); } } }, POWERS[id].emoji, h('small', P[id])));
     }
   }
+  /**
+   * One button per kind of ability (same tower type + ability), not per tower: ten Rockslide pebbles make one button
+   * with a ×10 badge that fires the next ready one, so the bar stays a single row however big the defence gets.
+   */
   refreshAbilities() {
-    const list = this.game.abilityList(), box = this.el.abilities;
-    const key = list.map((x) => x.t.id + x.a.name).join();
+    const list = this.game.abilityList(), box = this.el.abilities, groups = new Map();
+    for (const x of list) { const k = x.t.def.id + '|' + x.a.name; let gr = groups.get(k); if (!gr) groups.set(k, (gr = [])); gr.push(x); }
+    const key = [...groups].map(([k, gr]) => k + ':' + gr.length).join();
     if (key !== this.abKey) {
       this.abKey = key; clear(box);
-      for (const x of list) {
-        const b = h('button.ab', { title: `${x.a.name} (${x.t.def.name})`, 'aria-label': x.a.name, onclick: () => { this.game.useAbility(x.t, x.a); } }, h('span', x.t.def.emoji));
-        b._x = x; box.append(b);
+      for (const gr of groups.values()) {
+        const x0 = gr[0], n = gr.length;
+        const b = h('button.ab', { title: `${x0.a.name} (${x0.t.def.name}${n > 1 ? ` ×${n}` : ''})`, 'aria-label': x0.a.name + (n > 1 ? `, ${n} towers` : ''), onclick: () => this.fireAbility(b._g) },
+          h('span', x0.t.def.emoji), n > 1 ? h('small.ab-n', '×' + n) : null);
+        b._g = gr; box.append(b);
       }
     }
     for (const b of box.children) {
-      const x = b._x, cd = Math.max(0, x.t.abilityCds[x.a.name]);
-      b.classList.toggle('ready', cd <= 0); b.style.setProperty('--p', String(cd <= 0 ? 1 : 1 - cd / x.max));
+      let best = 0, ready = 0;
+      for (const x of b._g) { const cd = Math.max(0, x.t.abilityCds[x.a.name]); if (cd <= 0) ready++; best = Math.max(best, cd <= 0 ? 1 : 1 - cd / x.max); }
+      b.classList.toggle('ready', ready > 0); b.style.setProperty('--p', String(best));
     }
   }
+  /** Fire the first ready ability of a group. */
+  fireAbility(gr) { for (const x of gr) if (x.t.abilityCds[x.a.name] <= 0 && this.game.towers.includes(x.t)) { this.game.useAbility(x.t, x.a); return true; } return false; }
 
   // ───────────── controls ─────────────
   play() {
@@ -298,6 +338,8 @@ export class Hud {
       if (this.ui.placing && p.inside) { this.keepPlacing = e.shiftKey; this.tryPlace(p.x, p.y); return; }
       if (!p.inside || e.target !== this.canvas) return;
       const t = this.r.pickTower(e.clientX, e.clientY);
+      // while the altar is open, tapping towers ticks them for the offering instead of selecting them
+      if (this.ui.offering) { if (t && t !== this.ui.offering.temple) this.toggleOffering(t); return; }
       if (t) { audio.sfx('click'); this.select(t); } else if (this.ui.selected) this.deselect();
     };
     window.addEventListener('pointermove', this.onMove);
@@ -309,7 +351,7 @@ export class Hud {
       this.typed = (this.typed + k.toLowerCase()).slice(-5);
       if (this.typed === 'quack' && g.waveActive) { g.spawnEnemy('duck', 0, 0, {}); toast('🦆 Quack!'); audio.sfx('quack'); }
       if (k === ' ') { e.preventDefault(); this.play(); }
-      else if (k === 'Escape') { if (this.ui.placing) this.cancelPlace(); else if (t) this.deselect(); else this.pauseMenu(); }
+      else if (k === 'Escape') { if (this.ui.offering) this.endOffering(); else if (this.ui.placing) this.cancelPlace(); else if (t) this.deselect(); else this.pauseMenu(); }
       else if (k === 'f' || k === 'F') this.cycleSpeed();
       else if (t && ['1', '2', '3'].includes(k) && !t.hero) { if (g.upgrade(t, +k - 1)) { audio.sfx('upgrade'); this.refreshShop(); } }
       else if (t && k === 'Tab') { e.preventDefault(); t.target = (t.target + 1) % TARGET_MODES.length; this.refreshShop(); }
@@ -345,6 +387,7 @@ export class Hud {
     this.trackDamage();
     this.refreshAbilities();
     this.waves.tick();
+    this.syncOffering();
     const t = this.ui.selected;
     if (t) { if (!g.towers.includes(t)) this.deselect(); else if (this.panel.refs?.sig !== this.panel.sig(t)) this.refreshShop(); else this.panel.tick(); }
     this.updateAfford();

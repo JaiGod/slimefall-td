@@ -8,6 +8,7 @@
 import { Game } from './game/game.js';
 import { createRenderer } from './game/renderer.js';
 import { Hud } from './ui/hud.js';
+import { Explore } from './ui/explore.js';
 import { h, $, modal, toast, notify } from './ui/dom.js';
 import * as Menus from './ui/menus.js';
 import { loginDialog, gameSummary } from './ui/rewards.js';
@@ -56,6 +57,7 @@ class App {
     this.renderer?.dispose();
     this.renderer = createRenderer(this.game, this.profile);
     this.hud.setRenderer(this.renderer);
+    this.explore?.onRenderer(this.renderer);          // Walk mode carries over to the new renderer (or explains why it cannot)
   }
 
   /** Switch top-level screen ('title' | 'world' | 'game' | 'page'). */
@@ -84,6 +86,7 @@ class App {
     this.renderer = createRenderer(game, p);
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-game'));
     this.hud = new Hud(this, game, this.renderer);
+    this.explore = new Explore(this, game, this.hud, this.renderer);   // Walk mode: HUD button, V key, ground-level controls
     document.body.classList.add('ingame');
     if (checkpoint) { game.restore(checkpoint); toast(`▶ Resumed at wave ${game.wave}`); }
     game.autoStart = p.settings.autoStart;
@@ -96,7 +99,7 @@ class App {
 
   restart() { const cfg = this.lastCfg; this.profile.checkpoint = null; this.startGame({ ...cfg }); }
   quitGame() { this.flushSession(); this.recordGame(false); this.teardown(); this.show('title'); }
-  teardown() { document.body.classList.remove('ingame'); this.hud?.destroy(); this.renderer?.dispose(); this.hud = null; this.game = null; this.renderer = null; }
+  teardown() { document.body.classList.remove('ingame'); this.explore?.destroy(); this.explore = null; this.hud?.destroy(); this.renderer?.dispose(); this.hud = null; this.game = null; this.renderer = null; }
 
   loop(now) {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
@@ -104,6 +107,7 @@ class App {
     if (g && this.hud) {
       g.tick(dt);
       this.fxSounds(g);   // before draw(): the renderer empties the event queue
+      this.explore?.update(dt);   // Walk mode input → walker state, ghost in front of the walker (moves in real time, also while paused)
       this.renderer.draw(g.paused ? 0 : dt * g.speed, this.hud.ui);
       this.hud.update(dt);
       // dynamic music intensity follows the action
@@ -155,7 +159,7 @@ class App {
   flushSession() {
     const g = this.game; if (!g || g.sandbox) { if (g) g.session = g.freshSession(); return; }
     const s = g.session, p = this.profile, run = this.run;
-    for (const k of ['pops', 'cashEarned', 'behemoths', 'bosses', 'abyssKills', 'abilitiesUsed', 'towersPlaced', 'upgrades', 'tier5', 'fusions', 'goldens', 'shinies', 'ducks', 'waves', 'perfectWaves', 'siegeBuilt']) if (s[k]) addStat(p, k, Math.floor(s[k]));
+    for (const k of ['pops', 'cashEarned', 'behemoths', 'bosses', 'abyssKills', 'abilitiesUsed', 'towersPlaced', 'upgrades', 'tier5', 'fusions', 'goldens', 'shinies', 'ducks', 'waves', 'perfectWaves', 'siegeBuilt', 'sacrifices']) if (s[k]) addStat(p, k, Math.floor(s[k]));
     if (s.bestStreak) maxStat(p, 'bestStreak', s.bestStreak);
     for (const r in s.res) if (s.res[r]) { p.resources[r] = (p.resources[r] || 0) + s.res[r]; if (r === 'gel') addStat(p, 'gel', s.res[r]); }
     for (const id in s.mastery) p.mastery[id] = (p.mastery[id] || 0) + s.mastery[id];

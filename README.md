@@ -48,9 +48,9 @@ Build towers. Raise heroes. Fuse elements. Hold the line against an ocean of sli
 
 ### 🗼 Towers & combat
 - **35 unique towers** across 7 classes: 🎯 Primary · 🔥 Elemental · 🔭 Precision · 🕸️ Traps · 🐝 Support · 🐉 Summoners · 💥 Siege
-- **470 upgrades**: 30 towers with 3 paths × 5 tiers, plus 5 siege towers that grow from Mk I to Mk V
+- **474 upgrades**: 30 towers with 3 paths × 5 tiers, plus 6 siege towers that grow from Mk I to Mk V, including the ☀️ Sun God Temple, which grows stronger on towers you sacrifice to it
 - 📐 **Triad crosspathing**: up to 7 tiers total, only one path reaches tier 3+ (5‑2‑0, 4‑2‑1, 3‑2‑2…)
-- 💥 **Five siege towers**: ☄️ Arcane Obliterator (meteors), ⛈️ Tesla Nexus (forking chain lightning), 🌋 Inferno Forge (a beam that burns hotter the longer it holds), 🏯 Railgun Bastion (a slug through the whole line), 🌌 Void Annihilator (black holes)
+- 💥 **Six siege towers**: ☀️ Sun God Temple (a sun beam that grows mighty on the towers you offer at its altar), ☄️ Arcane Obliterator (meteors), ⛈️ Tesla Nexus (forking chain lightning), 🌋 Inferno Forge (a beam that burns hotter the longer it holds), 🏯 Railgun Bastion (a slug through the whole line), 🌌 Void Annihilator (black holes)
 - **12 attack styles**: projectiles, beams, chain lightning, line lasers, pulses, auras, traps, orbiting blades, artillery, summons, sustained beams, singularities
 - ⚡ **Active abilities** on tier 5 and Mk V (nukes, time‑stop, Meteor Storm, Orbital Strike, cash rush…)
 - 🧬 **Tower fusion**: Frost + Ember = ♨️ Steam Geyser, Tesla + Prism = 🌩️ Stormlens (7 recipes)
@@ -106,7 +106,8 @@ Build towers. Raise heroes. Fuse elements. Hold the line against an ocean of sli
 ### 🏰 A real 3D world
 - **Every tower is a Blender-built model** that visibly transforms through **five levels**: a second barrel, a taller spire, a crown of crystals. You can read a tower's power from across the field
 - 16 map themes with their own terrain, scenery, lighting and weather; slimes by the thousand, each type readable at a glance; one bespoke rig per boss
-- Three graphics settings, switchable mid-game: **3D**, **3D low detail** (no shadows or glow, for older phones) and **Classic 2D**, the original flat view
+- 🚶 **Walk mode**: press **V** (or the Walk button) to step into the battlefield as the Slime Warden. Walk among towers twice your height, watch the slimes march past, build where you stand; **V** again returns to the top view
+- Three graphics settings, switchable mid-game: **3D**, **3D low detail** (no shadows or glow, for older phones) and **Classic 2D**, a top-down view drawn from the same Blender models
 
 ### 🎮 Game feel
 💢 damage numbers and crits · 💥 hit flashes, shockwaves and explosions · 📳 camera shake for the big moments · ☄️ meteors, lightning storms and black holes · 🎵 **a real soundtrack**: seven recorded tracks that crossfade from menu to battle to boss ([credits](CREDITS.md)) · 🔊 synthesized SFX · 🕹️ secrets & easter eggs · 📱 touch + 🖱️ mouse + ⌨️ keyboard
@@ -158,7 +159,8 @@ Build towers. Raise heroes. Fuse elements. Hold the line against an ocean of sli
 git clone https://github.com/JaiGod/slimefall-td.git
 cd slimefall-td
 npm run dev          # 🟢 http://localhost:8080  (no npm install needed!)
-npm test             # 🤖 headless bot plays 8 games + siege drill + release check
+npm test             # 🤖 headless bots play 10 games (incl. a competent-player bot) + siege drill + release check
+npm run audit        # ⚖️ value of every tower build per dollar against six test waves
 npm run sim          # 🤖 8 games on Bloom: the balance read
 ```
 
@@ -238,8 +240,9 @@ slimefall-td/
 
 ✅ Shipped · 🛠️ Next up · 💭 Planned (needs a server). See [ROADMAP.md](docs/ROADMAP.md).
 
+✅ **2.1:** rebalanced towers and tougher slimes · ☀️ Sun God Temple · 🚶 Walk mode · Classic 2D redrawn from the 3D models · bug fixes
 ✅ **2.0:** 3D world · Blender-modelled towers with five visual levels · 5 siege towers · 7 specialist slimes · wave rewards · daily login · statistics · real soundtrack
-✅ 35 towers / 470 upgrades · ✅ heroes · ✅ bosses · ✅ fusion · ✅ weather · ✅ roguelike · ✅ daily · ✅ editor · ✅ sandbox · ✅ local co‑op · ✅ quests · ✅ achievements · ✅ research · ✅ relics · ✅ crafting · ✅ prestige · ✅ seasonal events · ✅ local leaderboards · ✅ save export/import
+✅ 36 towers / 474 upgrades · ✅ heroes · ✅ bosses · ✅ fusion · ✅ weather · ✅ roguelike · ✅ daily · ✅ editor · ✅ sandbox · ✅ local co‑op · ✅ quests · ✅ achievements · ✅ research · ✅ relics · ✅ crafting · ✅ prestige · ✅ seasonal events · ✅ local leaderboards · ✅ save export/import
 🛠️ Google Play listing · 🛠️ App Store build · 🛠️ more maps & towers
 💭 ☁️ online cloud save · 💭 🌍 global leaderboards · 💭 🤝 online co‑op · 💭 ⚔️ PvP · 💭 🛡️ guilds
 

@@ -3,7 +3,7 @@
  * upgrade cards with before → after numbers, abilities, mastery, sell) and the shared read-outs
  * used by the shop tooltip and the Almanac (role, damage type, what it is good and bad against).
  */
-import { h, bar, seg, toast } from './dom.js';
+import { h, bar, seg, toast, modal } from './dom.js';
 import { TARGET_MODES } from '../config.js';
 import { CATEGORIES, describeMods } from '../data/towers.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -14,7 +14,7 @@ import { fmt } from '../util.js';
 import { audio } from '../audio.js';
 
 const KIND_LABEL = { proj: 'Projectile', beam: 'Beam', aoe: 'Pulse', aura: 'Aura', trap: 'Trap layer', orbit: 'Orbiting blades', support: 'Support', farm: 'Income',
-  summon: 'Summoner', mortar: 'Artillery', siegebeam: 'Sustained beam', vortex: 'Singularity' };
+  summon: 'Summoner', mortar: 'Artillery', siegebeam: 'Sustained beam', vortex: 'Singularity', solar: 'Solar beam' };
 export const kindLabel = (k) => KIND_LABEL[k] || (k ? k[0].toUpperCase() + k.slice(1) : '');
 /** Damage types: label + the element colour shared with models and FX (docs/ARCHITECTURE.md, "Visual events"). */
 export const DTYPE = { sharp: ['Sharp', '#e5e7eb'], blast: ['Blast', '#ffb347'], fire: ['Fire', '#ff6a1f'], ice: ['Ice', '#8fe1ff'], energy: ['Energy', '#fff27a'],
@@ -37,12 +37,14 @@ const STATS = [
   // siege towers (data/towers.js header)
   ['echo', 'Second blast', pct], ['shock', 'Stagger', sec], ['fork', 'Forked bolts', int], ['beams', 'Targets held', int], ['ramp', 'Bonus at full heat', (v) => '×' + dec(1 + v)],
   ['holes', 'Singularities', int], ['pull', 'Pull strength', int], ['impact', 'Impact shockwave', pct], ['execute', 'Executes below', pct],
+  ['radMax', 'Power at full radiance', plusPct], ['offerCap', 'Altar holds', (v) => '$' + fmt(v)], ['flare', 'Corona every', sec], ['strikeEvery', 'Sun strike every', (v) => int(v) + ' beams'],
 ];
 const NO_RATE = ['farm', 'support'];
 /** For these kinds `rate` is not an attack speed: a damage tick (Inferno) or the pause between singularities (Void). */
 const RATE_AS = { siegebeam: (v) => ['Damage ticks per second', (1 / v).toFixed(1)], vortex: (v) => ['Singularity every', sec(v)] };
 const FLAGS = { detect: 'Sees Phase slimes', ap: 'Pierces armour', homing: 'Homing shots', brittle: 'Makes targets brittle', strip: 'Strips Phase and Regen', bossSlow: 'Slows behemoths',
-  bossKnock: 'Pushes behemoths', grantDetect: 'Allies see Phase slimes', buffAp: 'Allies pierce armour', global: 'Reaches the whole map', mBoom: 'Minions explode', sniper: 'Reaches the whole map', line: 'Hits everything in a line' };
+  bossKnock: 'Pushes behemoths', grantDetect: 'Allies see Phase slimes', buffAp: 'Allies pierce armour', global: 'Reaches the whole map', mBoom: 'Minions explode', sniper: 'Reaches the whole map', line: 'Hits everything in a line',
+  sunfire: 'Leaves sun-fire on the road' };
 
 /** Stat rows worth showing for a stat block (effective or base). */
 export function statRows(s, max = 6) {
@@ -81,7 +83,8 @@ export function upgradeDeltas(base, mods) {
 export function matchups(def) {
   const good = [], weak = [], k = def.kind;
   if (def.splash || def.chain || ['aoe', 'aura', 'mortar', 'orbit', 'vortex'].includes(k) || def.radial || (def.pierce || 1) >= 5) good.push('crowds');
-  if (def.boss || def.sniper || def.rail || (def.dmg || 0) >= 4 || k === 'siegebeam') good.push('behemoths and bosses');
+  if (def.boss > 0 || def.sniper || def.rail || (def.dmg || 0) >= 4 || k === 'siegebeam') good.push('behemoths and bosses');
+  if (k === 'solar') good.push('lines of slimes', 'anything, once its altar is fed');
   if (def.slow || def.stun || def.knock) good.push('fast slimes');
   if (def.detect) good.push('Phase slimes');
   if (def.ap) good.push('armoured slimes');
@@ -90,7 +93,9 @@ export function matchups(def) {
   if (k === 'trap') good.push('stragglers near the gate');
   const immune = Object.values(ENEMIES).filter((e) => e.immune?.includes(def.dtype) && !e.secret).map((e) => e.name);
   if (immune.length && (def.dmg || def.dot)) weak.push(`${immune.slice(0, 3).join(', ')} (immune to ${def.dtype})`);
-  if (['trap', 'summon'].includes(k)) weak.push('flying slimes');
+  if (['trap', 'summon'].includes(k) || def.ground) weak.push('flying slimes');
+  if (def.boss < 0) weak.push(`behemoths (${Math.round(def.boss * 100)}% damage)`);
+  if (k === 'solar') weak.push('swarms while unfed (it needs offerings to shine)');
   if (!def.detect && !['support', 'farm'].includes(k)) weak.push('Phase slimes until upgraded');
   return { good, weak };
 }
@@ -109,7 +114,11 @@ export class TowerPanel {
   constructor(hud) { this.hud = hud; this.refs = null; }
 
   /** Re-render only when something structural changed; numbers are updated in place by tick(). */
-  sig(t) { const g = this.hud.game; return `${t.id}|${t.tiers}|${t.level}|${t.stars}|${t.target}|${t.vis}|${t.abilities.length}|${g.fusionFor(t) ? 1 : 0}`; }
+  sig(t) {
+    const g = this.hud.game, off = this.hud.ui.offering;
+    const altar = g.isTemple(t) ? `|${g.offeringsFor(t).length}|${off?.temple === t ? off.chosen.length : -1}|${t.radiance.toFixed(3)}` : '';
+    return `${t.id}|${t.tiers}|${t.level}|${t.stars}|${t.target}|${t.vis}|${t.abilities.length}|${g.fusionFor(t) ? 1 : 0}${altar}`;
+  }
 
   render(t, side) {
     const hud = this.hud, g = hud.game, s = t.eff, def = t.def, roster = !t.hero && !t.fusion;
@@ -161,6 +170,8 @@ export class TowerPanel {
       side.append(paths);
     }
 
+    if (g.isTemple(t)) side.append(this.altar(t));
+
     for (const a of t.abilities) {
       const small = h('small', ''), btn = h('button.ability', { onclick: () => g.useAbility(t, a) }, h('span.ring', h('span', '⚡')), h('span.ab-txt', h('b', a.name), small));
       R.abil.push({ a, btn, small }); side.append(btn);
@@ -177,6 +188,53 @@ export class TowerPanel {
     R.sell = h('button.btn.sell' + (armed ? '.armed' : ''), { disabled: nosell, onclick: () => this.sell(t) }, nosell ? 'No refunds this game' : [armed ? 'Tap again to sell' : 'Sell', h('b', '$' + fmt(value))]);
     side.append(R.sell);
     this.tick();
+  }
+
+  /**
+   * The Sun Temple's altar: Radiance read-out and the offering flow. Offering is two explicit steps — tick the towers
+   * (in the list or by tapping them on the field, where `hud.ui.offering` highlights them), then confirm in a dialog that
+   * names every tower that will be destroyed and what it gives.
+   */
+  altar(t) {
+    const hud = this.hud, g = hud.game, off = hud.ui.offering?.temple === t ? hud.ui.offering : null, cands = g.offeringsFor(t);
+    const pc = (v) => (v > 0 && v < 0.0995 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%'; // a $200 offering to a Mk V altar is 0.3%, not 0%
+    const box = h('div.altar',
+      h('div.altar-head', h('b', '☀️ Altar of the Sun'), h('span', `Radiance ${pc(t.radiance)}`)),
+      bar(t.radiance, '#ffb627'),
+      h('small.altar-sub', `Damage and beam speed +${pc((t.eff.radMax || 0) * t.radiance)}, pierce +${Math.round(12 * t.radiance)} · $${fmt(t.offered || 0)} offered · this Mark's altar holds $${fmt(t.base.offerCap || 0)}`));
+    if (!off) {
+      box.append(h('button.btn.offer', { disabled: !cands.length, onclick: () => hud.startOffering(t) },
+        cands.length ? `Make an offering… (${cands.length} tower${cands.length > 1 ? 's' : ''} in reach)` : 'Build towers beside the temple to offer them'));
+      return box;
+    }
+    const chosen = new Set(off.chosen), pv = g.previewOffering(t, off.chosen);
+    box.append(h('p.altar-hint', 'Tick the towers to sacrifice, here or by tapping them on the field. Offered towers are destroyed, with no refund.'),
+      h('div.offer-list', cands.map((o) => h('label.offer-row' + (chosen.has(o.t) ? '.on' : ''),
+        h('input', { type: 'checkbox', checked: chosen.has(o.t), onchange: () => hud.toggleOffering(o.t) }),
+        h('span.o-em', { style: { '--tc': o.t.def.color } }, o.t.def.emoji),
+        h('span.o-name', o.t.def.name, h('small', o.t.def.levels ? `Mk ${ROMAN[o.t.vis]}` : o.t.fusion ? 'Fusion' : o.t.tiers.join('-'))),
+        h('span.o-val', '$' + fmt(o.value), h('small', `+${pc(o.gain)}`))))),
+      h('div.offer-sum', off.chosen.length ? `${off.chosen.length} chosen, worth $${fmt(pv.value)}: Radiance ${pc(t.radiance)} → ${pc(pv.radiance)}` : 'Nothing chosen yet'),
+      h('div.offer-btns',
+        h('button.btn', { onclick: () => hud.endOffering() }, 'Cancel'),
+        h('button.btn.danger', { disabled: !off.chosen.length, onclick: () => this.confirmOffering(t) }, off.chosen.length ? `Sacrifice ${off.chosen.length}…` : 'Sacrifice…')));
+    return box;
+  }
+
+  confirmOffering(t) {
+    const hud = this.hud, g = hud.game, off = hud.ui.offering; if (!off || off.temple !== t || !off.chosen.length) return;
+    const victims = off.chosen.slice(), pv = g.previewOffering(t, victims), pc = (v) => (v > 0 && v < 0.0995 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%';
+    modal('Sacrifice to the Sun God?', h('div.offer-confirm',
+      h('p', `${victims.length === 1 ? 'This tower is' : `These ${victims.length} towers are`} destroyed for good. Nothing is refunded.`),
+      h('ul', victims.map((v) => h('li', h('span', v.def.emoji + ' ' + v.def.name), h('b', '$' + fmt(v.spent || 0))))),
+      h('p', h('b', `Radiance ${pc(t.radiance)} → ${pc(pv.radiance)}`), ` (damage and beam speed +${pc((t.eff.radMax || 0) * t.radiance)} → +${pc((t.eff.radMax || 0) * pv.radiance)})`)),
+    [{ label: 'Keep them' },
+      { label: `Sacrifice ${victims.length}`, cls: 'danger', onclick: () => {
+        for (const v of victims) hud.bankDamage(v);
+        const n = g.sacrifice(t, victims);
+        hud.endOffering();
+        if (n) { audio.sfx('ability'); toast(`☀️ ${n} tower${n > 1 ? 's' : ''} offered. Radiance ${pc(t.radiance)}`, 'good'); }
+      } }]);
   }
 
   armed(t) { return !!this.arm && this.arm.t === t && performance.now() < this.arm.until; }

@@ -36,6 +36,11 @@ const SUB = {
   // void
   crush: (s) => ({ ...s }),
   implode: (s) => ({ ...s, dmg: s.dmg * s.implode, stun: 0.3 }),
+  // sun temple (systems/temple.js)
+  sunfire: (s) => ({ ...s, dmg: s.dmg * s.sunfire, stun: 0, slow: 0, knock: 0 }),
+  flare: (s) => ({ ...s, dmg: s.dmg * (s.flareMul || 1), knock: 12 }),
+  sunstrike: (s) => ({ ...s, dmg: s.dmg * s.strikeMul, splash: s.strikeR, pierce: 200, meteor: true }),
+  wrath: (s) => ({ ...s, dmg: s.dmg * (s.ability?.mul || 5), splash: s.ability?.r || 110, pierce: 200, meteor: true, stun: 0.4 }),
 };
 
 export class AttackSystem {
@@ -57,6 +62,7 @@ export class AttackSystem {
     if (s.kind === 'orbit' || s.kind === 'support' || s.kind === 'farm') return;
     if (s.kind === 'siegebeam') { this.updateSiegeBeam(t, dt); return; }
     if (s.field || s.storm || t.tempestT > 0) this.updateNexus(t, dt);
+    if (s.kind === 'solar') this.updateSolar(t, dt);
     t.cd -= dt;
     // t.heat doubles as a "charge" read-out for the models: rails glow as the capacitors refill, the void core while a hole is open
     if (s.rail) t.heat = t.cd > 0 ? 1 - Math.min(1, t.cd / s.rate) : 1;
@@ -73,7 +79,7 @@ export class AttackSystem {
         t.cd = s.rate; break;
       }
       case 'aoe': {
-        const list = this.near(t.x, t.y, s.range).filter((e) => this.onScreen(e));
+        const list = this.near(t.x, t.y, s.range, !!s.ground).filter((e) => this.onScreen(e)); // `ground`: a ground pound cannot reach flyers
         if (!list.length) { t.cd = 0.05; return; }
         let targets = list;
         if (s.cone) {
@@ -90,7 +96,7 @@ export class AttackSystem {
         t.cd = s.rate; t.recoil = 1; break;
       }
       case 'aura': {
-        const list = this.near(t.x, t.y, s.range); let n = 0;
+        const list = this.near(t.x, t.y, s.range, !!s.ground); let n = 0;
         for (const e of list) { if (n++ >= s.pierce) break; this.hit(e, s.dmg, s, t); }
         t.cd = s.rate; break;
       }
@@ -107,6 +113,13 @@ export class AttackSystem {
       }
       case 'summon': {
         if (t.minions < s.mMax) this.spawnMinion(t, { hp: s.mHp, dmg: s.mDmg, speed: s.mSpeed, r: s.mR, emoji: s.mEmoji || '🤖', boom: s.mBoom, chain: s.mChain });
+        t.cd = s.rate; break;
+      }
+      case 'solar': { // Sun God Temple (systems/temple.js)
+        const target = this.pickTarget(t, this.near(t.x, t.y, s.range));
+        if (!target) { t.cd = 0.05; return; }
+        t.angle = Math.atan2(target.y - t.y, target.x - t.x); t.recoil = 1;
+        this.fireSolar(t, target); this.fxMuzzle(t);
         t.cd = s.rate; break;
       }
       case 'vortex': {
@@ -298,7 +311,8 @@ export class AttackSystem {
       for (const e of list) {
         if (p.hit.includes(e.id)) continue;
         p.hit.push(e.id);
-        if (p.s.splash > 0) { this.explode(p.x, p.y, p.s.splash, p.s, p.t, Math.max(30, p.s.pierce * 8)); p.pierce--; }
+        // a splash shot bursts once on impact (its pierce widens the blast instead): before 2.1 it burst once per point of pierce
+        if (p.s.splash > 0) { this.explode(p.x, p.y, p.s.splash, p.s, p.t, 20 + p.s.pierce * 2); p.pierce = 0; break; }
         else { this.hit(e, p.dmg, p.s, p.t); p.pierce--; }
         if (p.pierce <= 0) break;
       }
@@ -332,10 +346,10 @@ export class AttackSystem {
     t.flingT = (t.flingT || 0) - dt;
     for (let i = 0; i < n; i++) {
       const a = t.orbA + (i / n) * TAU, bx = t.x + Math.cos(a) * R, by = t.y + Math.sin(a) * R;
-      for (const e of this.near(bx, by, 12)) {
-        const last = t.orbHits.get(e.id) || -9;
+      for (const e of this.near(bx, by, 12, !!s.ground)) { // Bladewheel blades spin at ground level (`ground`)
+        const last = t.orbHits.get(e.hk) || -9; // keyed by the layered family (hk), so a blade cannot strip every layer in one pass
         if (this.time - last < s.rate) continue;
-        t.orbHits.set(e.id, this.time); this.hit(e, s.dmg, s, t);
+        t.orbHits.set(e.hk, this.time); this.hit(e, s.dmg, s, t);
       }
       if (s.fling && t.flingT <= 0 && i < s.fling) {
         this.projectiles.push({ x: bx, y: by, vx: Math.cos(a + Math.PI / 2) * 450, vy: Math.sin(a + Math.PI / 2) * 450, a, dmg: s.dmg, pierce: 2, s: { ...s, splash: 0 }, t, life: 0.5, r: 4, hit: [], target: null, ret: -1, travel: 0, maxTravel: 999, shape: 'shard', color: '#cfd8dc' });
@@ -355,10 +369,10 @@ export class AttackSystem {
       const m = this.minions[i], path = this.paths[m.pi];
       m.d -= m.speed * dt; path.posAt(m.d, m);
       for (const e of this.near(m.x, m.y, m.r, true)) {
-        const last = m.hits.get(e.id) || -9; if (this.time - last < 0.4) continue;
-        m.hits.set(e.id, this.time);
+        const last = m.hits.get(e.hk) || -9; if (this.time - last < 0.4) continue;
+        m.hits.set(e.hk, this.time);
         this.hit(e, m.dmg, m.t.eff, m.t);
-        if (m.chain) { let from = e; for (let c = 0; c < m.chain; c++) { const nx = this.near(from.x, from.y, 80).find((o) => o !== from && !o.dead); if (!nx) break; this.beams.push({ pts: [from.x, from.y, nx.x, nx.y], color: '#fff59d', life: 0.1, w: 2, zig: true }); this.hit(nx, m.dmg, m.t.eff, m.t); from = nx; } }
+        if (m.chain) { let from = e; for (let c = 0; c < m.chain; c++) { const nx = this.near(from.x, from.y, 80, true).find((o) => o !== from && !o.dead); if (!nx) break; this.beams.push({ pts: [from.x, from.y, nx.x, nx.y], color: '#fff59d', life: 0.1, w: 2, zig: true }); this.hit(nx, m.dmg, m.t.eff, m.t); from = nx; } }
         m.hp -= e.boss ? 25 : e.big ? 6 : 1;
         if (m.hp <= 0) break;
       }
@@ -596,7 +610,8 @@ export class AttackSystem {
         else if (z.type === 'firepool') {
           z.life -= dt; z.tick -= dt;
           if (z.tick <= 0) { z.tick = POOL_TICK; let n = 0; for (const e of this.near(z.x, z.y, z.r, true)) { if (n++ >= 30) break; this.hit(e, z.s.dmg, z.s, z.t); } }
-        } else if (z.type === 'staticfield') {
+        } else if (z.type === 'sunfire') this.tickSunfire(z, dt);
+        else if (z.type === 'staticfield') {
           const t = z.t; z.on = !(t.stun > 0); z.life = z.max; // lives exactly as long as its spire
           z.tick -= dt;
           if (z.tick <= 0) { z.tick = FIELD_TICK; if (z.on) { const fs = this.sub(t, 'field'); let n = 0; for (const e of this.near(z.x, z.y, z.r)) { if (n++ >= 40) break; this.hit(e, fs.dmg, fs, t); } } }
@@ -605,6 +620,7 @@ export class AttackSystem {
       if (z.dead || z.life <= 0) {
         if (z.type === 'blackhole' && !z.big && z.t.holes > 0) z.t.holes--;
         else if (z.type === 'firepool' && z.t.pools > 0) z.t.pools--;
+        else if (z.type === 'sunfire' && z.t.fires > 0) z.t.fires--;
         z.dead = true; Z.splice(i, 1);
       }
     }

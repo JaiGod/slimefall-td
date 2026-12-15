@@ -1,0 +1,33 @@
+/* explore.css — Walk mode (ui/explore.js): the view toggle, the full-bleed field, prompts, help strip and thumb stick. */
+
+/* the top-bar toggle: icon + label, the same chrome as the other top-bar buttons */
+.tb.xp-btn { display: inline-flex; gap: 6px; padding: 0 10px; font-size: 14px; }
+.tb.xp-btn .xp-lbl { white-space: nowrap; }
+@media (max-width: 900px), (max-height: 500px) { .tb.xp-btn .xp-lbl { display: none; } .tb.xp-btn { padding: 0 8px; } }
+
+/* Walk mode draws into the whole play area (the top view keeps its 16:9 board) */
+#fieldwrap.explore #field { position: absolute; inset: 0; width: 100% !important; height: 100% !important; border-radius: 0; box-shadow: none; cursor: grab; }
+#fieldwrap.explore #field:active { cursor: grabbing; }
+#fieldwrap.explore.placing #field { cursor: crosshair; }
+
+/* prompt above the bottom edge: what E / a tap will do right now */
+.xp-prompt { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 4; pointer-events: none;
+  padding: 7px 14px; border-radius: 999px; background: rgba(10, 17, 13, .78); border: 1px solid var(--brass-lo); box-shadow: var(--edge), 0 6px 18px rgba(0, 0, 0, .35);
+  color: var(--text); font-weight: 700; font-size: 14px; white-space: nowrap; letter-spacing: .2px; }
+.xp-prompt.bad { border-color: rgba(232, 96, 76, .6); color: #ffd2c9; }
+.xp-prompt.hidden, .xp-stick.hidden { display: none; }
+
+/* for the first seconds of a walk the pill lists the controls instead */
+.xp-prompt.help { color: var(--muted); font-weight: 600; font-size: 13px; border-color: var(--line); }
+.xp-prompt kbd { font-size: 11px; color: var(--brass-hi); margin: 0 3px 0 0; padding: 1px 5px; vertical-align: 1px; }
+
+/* thumb stick (touch only): bottom-left, clear of the ability buttons */
+.xp-stick { position: absolute; left: calc(18px + var(--safe-l)); bottom: 66px; width: 124px; height: 124px; border-radius: 50%; z-index: 4; touch-action: none;
+  background: radial-gradient(circle, rgba(10, 17, 13, .25) 0 52%, rgba(10, 17, 13, .5) 70%); border: 2px solid rgba(236, 210, 148, .35); }
+.xp-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 40% 35%, var(--brass-hi), var(--brass) 60%, #8d6d33); box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
+@media (max-height: 500px) { .xp-stick { width: 104px; height: 104px; bottom: 56px; } .xp-prompt { bottom: 12px; font-size: 13px; } }
+
+/* while a tower is being placed the HUD dims the overlays and makes them click-through; the walker still needs these */
+#fieldwrap.placing > .xp-stick { pointer-events: auto !important; opacity: 1 !important; }
+#fieldwrap.placing > .xp-prompt { opacity: 1 !important; }

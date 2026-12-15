@@ -11,6 +11,7 @@ tools/blender/towers_a.py       Primary + Elemental towers, fusions steam / stor
 tools/blender/towers_b.py       Gust Windmill … Bladewheel, fusions plague / factory / lance, heroes mossa / vex / ladle
 tools/blender/towers_c.py       Traps, Support and Summoner towers, heroes nova / pyra / gearhart
 tools/blender/towers_siege.py   the five siege towers
+tools/blender/towers_sun.py     the Sun God Temple (siege, 2.1)
 tools/blender/props.py          scenery (72 props: trees, rocks, crystals, portal, gate …)
 tools/blender/towers_example.py a complete worked example to copy from
 tools/build-models.sh           runs every script, compresses, refreshes the manifest
@@ -19,6 +20,7 @@ tools/gen-manifest.mjs          writes www/assets/models/manifest.json (the load
 tools/preview.html              a model at levels 1–5 side by side, under the game's lights and camera
 tools/harness.html              a bot-played game at any wave, for looking at models in context
 tools/shot.mjs                  headless screenshot of either page (software WebGL, no GPU needed)
+tools/bake-sprites.mjs (+ .html) renders every model into the Classic 2D sprite atlases (www/assets/sprites/)
 ```
 
 ## Rebuilding
@@ -31,6 +33,7 @@ bash tools/build-models.sh   # every model → compress → manifest   (a few mi
 python3 tools/blender/towers_a.py thorn crab     # or rebuild just some ids …
 node tools/optimize-models.mjs towers/thorn.glb towers/crab.glb
 node tools/gen-manifest.mjs                      # … and always refresh the manifest afterwards
+node tools/bake-sprites.mjs thorn crab           # … and re-bake their Classic 2D sprites
 npm test                                         # the release check fails if a tower or hero has no model
 ```
 
@@ -152,7 +155,7 @@ plinth has a different plan (octagon, hexagon, round hearth, star fort, triangle
 
 ## Every model
 
-119 GLB files, 7.1 MB compressed: 35 towers, 6 fusions, 6 heroes and 72 props. The "what each level adds" columns are the builders' own
+121 GLB files (plus the Walk-mode avatar): 36 towers, 7 fusions, 6 heroes and 72 props. The "what each level adds" columns are the builders' own
 design briefs (the docstrings of `build_<id>()`); quoted names are the upgrades that the level stands for.
 
 ### Primary — `www/assets/models/towers/<id>.glb`
@@ -223,6 +226,7 @@ design briefs (the docstrings of `build_<id>()`); quoted names are the upgrades 
 | `nexus` | Tesla Nexus | `towers_siege.py` | chain of 4 — one coil, one toroid, a discharge ball on a short finial | more jumps + stun — a second, smaller toroid stage on a ceramic neck; two Leyden jars for the extra charge | forked bolts — three copper discharge horns branch from the top stage, each with its own ball | standing static field — three satellite pylons on the hexagon's corners carry a charged ring that circles the spire; a third stage raises the tip | Storm Lord — the storm engine: lightning rods on the pylons and a floating charged orb in a turning cage of copper arc rods, drawing strikes out of the sky |
 | `inferno` | Inferno Forge | `towers_siege.py` | single beam — one bellows, one stack, plain nozzle | hotter, faster ramp — second bellows, twin taller stacks, copper heat-sink fins on both flanks, the hearth channel fills with melt | beam splits — a brass splitter head with two lenses on the nozzle; a crown of prongs lifts a ball of melt out of the crucible | molten pools — the crucible overflows: melt runs down four spillways into the hearth channel and out of brass pouring spouts; heat-shield collar; stacks raised | Solar Lance — a small sun held over the crucible inside a turning ring of gold mirror petals, and a long three-lens lance in place of the nozzle |
 | `bastion` | Railgun Bastion | `towers_siege.py` | piercing slug — short rail pack, two capacitor jars, a commander's cupola and a signal mast | higher crit — a stereoscopic rangefinder bar across the roof (wide optics = precise fire), longer rails, four jars | impact shockwave — heavy rail pack with recoil cylinders and a muzzle brake; bolted steel plate on the keep; a taller fire-control mast | damage grows with every pierce — three accelerator hoops along the rails, big capacitor drums on both flanks of the house, mast raised again | global range — the "orbital relay": a monstrous rail pack with four hoops, an armoured capacitor bustle and a relay dish with a charged focus orb that spots targets anywhere on the field |
+| `suntemple` | Sun God Temple | `towers_sun.py` | Shrine of the Dawn — three sandstone terraces with red-ochre friezes, the axial stair, a red cella, the altar fire, a modest disc in a stone stele | twin obelisks at the stair foot; a stepped roof crest; the disc grows and puts out twelve rays | a two-column portico; the disc rides higher in a sun gate (pylons + lintel); bronze braziers on the back corners | four gilt-capped obelisks; gold binds every terrace edge; a gold halo turns behind a larger disc | the god descends: the great disc above a gold lintel inside two counter-turning coronas; gold friezes and roof crest; a gold sun-mask in the altar |
 | `void` | Void Annihilator | `towers_siege.py` | one small singularity — three claws, a small sphere, a single accretion ring | larger, stronger pull — taller claws veined with violet, a larger sphere with a second ring, heavier anchors | implosion — a brass gyroscope hoop turns round the core to trigger the collapse; three charge pylons stand between the claws; the dais cracks and glows | two at once — the core divides into a binary pair circling each other; shard talons float above the claw tips | Event Horizon — a third, larger sphere rides above the cage under a broken-reality crown of obsidian shards |
 
 ### Fusions — `www/assets/models/fusions/<id>.glb` (a fusion starts at visual level 3)
@@ -235,10 +239,7 @@ design briefs (the docstrings of `build_<id>()`); quoted names are the upgrades 
 | `plague` | Plague Garden | `towers_b.py` | the dark rose on a sap-veined trunk, three corner vats | briar ribs arch over the bed and three daughter blooms open between the vats; sap sacs hang under the rose | a second, higher rose with a crystal heart grows through the first, crowned by a turning ring of spores |
 | `factory` | Golden Factory | `towers_b.py` | hall with a two-bay sawtooth roof, the skep, one stack, the main drive gear on the gable | a brass honey tank on legs piped into the roof, a second taller stack, a helper on the chute | gilded roof, a turning honeycomb crest above the gable and a third stack — the whole works crowned |
 | `lance` | Orbital Lance | `towers_b.py` | twin-rail lance, the hawk on the breech, ranging scope | a third rail and charging hoops lengthen the lance; a relay satellite circles overhead | gilded: a three-tine focusing crown at the muzzle round a bright core, and a second, counter-turning relay |
-| `eclipse` | Eclipse Spire | — | *no model* | *no model* | *no model* |
-
-> **Missing model:** Eclipse Spire (Starfall Observatory + Shadow Lantern) has no builder yet. In a game it is drawn as the
-> renderer's stand-in plinth with its emoji. `npm test` (the release check) prints a warning until `fusions/eclipse.glb` exists.
+| `eclipse` | Eclipse Spire | `towers_b.py` | the observatory drum under an indigo skirt roof rises into a slate spire; four spirit-lamps on gallows-arms; the eclipse (a black moon over a burning disc) in a brass meridian ring | a counter-turning ring of captive stars; paper talismans; the lamps burn hotter | gilded ribs up the spire, gold lamps, a turning crown of gold rays round the corona |
 
 ### Heroes — `www/assets/models/heroes/<id>.glb` (visual level = 1 + ⌊hero level / 5⌋)
 
@@ -268,3 +269,19 @@ maps its decoration emoji to props in `www/src/game/render3d/env/themes.js`.
 | `frog` · `ruin_columns`, `statue_head` · `neon_pylon`, `neon_cube`, `neon_spark`, `neon_block` · `void_orb`, `eye_idol` | swamp · ruins · neon · abyss |
 | `mug`, `paperclip`, `pencil`, `books`, `mouse`, `sticky_note`, `mug_gate` · `pumpkin`, `ghost`, `bat_post`, `gravestone` | desk (the secret map) · spooky |
 | `portal`, `gate` | every map: the spawn arch and the gatehouse the slimes are heading for |
+
+## Classic 2D sprites — `www/assets/sprites/`
+
+The Classic 2D view draws the same Blender models, baked by `tools/bake-sprites.mjs` (headless Chrome + the game's own
+tower compiler and prop baker, the meadow sun, ACES): one WebP atlas per model plus `index.json` (≈5 MB in all).
+
+* **Projection.** An orthographic camera from the south at 60° whose vertical extent is stretched by 1/sin 60°: the
+  ground maps 1:1 onto the 2D field (a tower's foot is exactly on its footprint) and height leans up the screen by
+  h·cot 60°. 2.5 px per logical unit.
+* **Per tower level:** a ground shadow (half resolution), the base, an additive "glow" layer of the self-lit parts (drawn at
+  an idle strength and flaring with `t.recoil` / `t.heat`), and the turret separately so it can aim. Flat turrets are
+  turned in 2D (mirrored for the left half); upright ones (figures, birds, masts — taller than ¾ of their width) are
+  baked at 8 headings. Muzzle positions and the model's top (badge height) are recorded too.
+* **Props and set pieces:** shadow + body + glow; portals and gates at 8 headings.
+* Re-run the baker after any model change: `node tools/bake-sprites.mjs <ids>` (towers by id, `hero:<id>`,
+  `fusion:<id>`, `prop:<key>`, `set:<key>`; `--towers`, `--props`; no argument = everything, about a minute).

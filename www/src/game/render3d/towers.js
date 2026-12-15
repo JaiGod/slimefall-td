@@ -35,7 +35,6 @@ const EM_SCALE = 4, GLOW_SCALE = 4;      // ranges of the emission / glow tags p
 /** GLB key for a tower definition id ("pebble", "hero:mossa", "fusion:steam"). */
 export function modelKey(defId) {
   if (defId.startsWith('hero:')) return `heroes/${defId.slice(5)}.glb`;
-  if (defId === 'fusion:eclipse') return 'towers/star.glb'; // Eclipse Spire has no model of its own yet: it wears the observatory's upper levels
   if (defId.startsWith('fusion:')) return `fusions/${defId.slice(7)}.glb`;
   return `towers/${defId}.glb`;
 }
@@ -43,6 +42,8 @@ export function modelKey(defId) {
 // ───────────────────────── compiled models ─────────────────────────
 /** Darkness of the current map (0 day … 1 night), shared by every tower material: dark maps get a rim light so dark towers keep a silhouette. */
 const RIM = { value: 0 };
+/** 1 in Walk mode: tower fragments very close to the camera are screen-door faded, and level badges keep a screen-constant size. */
+export const EYE = { value: 0 };
 
 /**
  * One shader for every tower. Vertex attributes replace per-part materials:
@@ -52,22 +53,32 @@ const RIM = { value: 0 };
  */
 function towerMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide });
-  m.userData.uFx = { value: new THREE.Vector2(0, 1) };
+  m.userData.uFx = { value: new THREE.Vector2(0, 1) }; m.userData.uDis = { value: 0 };
   m.onBeforeCompile = function (sh) {
-    sh.uniforms.uFx = this.userData.uFx; sh.uniforms.uRim = RIM;
+    sh.uniforms.uFx = this.userData.uFx; sh.uniforms.uRim = RIM; sh.uniforms.uDis = this.userData.uDis; sh.uniforms.uEye = EYE;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPbr; varying vec4 vPbr;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPbr; uniform vec2 uFx; uniform float uRim;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPbr; uniform vec2 uFx; uniform float uRim, uDis, uEye;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vPbr.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vPbr.y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float sfEm = vPbr.z * ${EM_SCALE.toFixed(1)};                                              // self-lit parts: push the hue, and take most of the
         vec3 sfHue = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.3), 0.0);   // reflected light away, or light + glow sum to white
         totalEmissiveRadiance += sfHue * sfEm * (1.0 + vPbr.w * ${GLOW_SCALE.toFixed(1)} * uFx.x) * uFx.y;
-        diffuseColor.rgb *= 1.0 - 0.6 * saturate(sfEm);`)
+        diffuseColor.rgb *= 1.0 - 0.6 * saturate(sfEm);
+        if (uEye > 0.0) {                                                                       // Walk mode: a crown right at the camera dissolves (screen door) instead of filling the frame
+          float sfD = length(vViewPosition), sfB = fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25)) + 0.125);
+          if (sfB > smoothstep(14.0, 34.0, sfD)) discard;
+        }
+        if (uDis > 0.0) {                                                                       // offered to the Sun God Temple: burns away into gold light
+          float sfN = fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+          if (sfN < uDis) discard;
+          totalEmissiveRadiance += vec3(1.0, 0.7, 0.26) * (uDis * 2.2 + (1.0 - smoothstep(0.0, 0.14, sfN - uDis)) * 5.0);
+        }`)
       .replace('#include <opaque_fragment>', `
         float sfRim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);          // cool edge light: separates dark towers from dark ground
         outgoingLight += (diffuseColor.rgb * 0.6 + vec3(0.05, 0.06, 0.09)) * sfRim * uRim * 2.2;
+        outgoingLight += diffuseColor.rgb * (0.16 + 0.22 * saturate(normal.y * 0.5 + 0.5)) * uRim;   // night maps: a soft key-side fill, so basalt and iron keep their colour against dark ground
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'sf-tower';
@@ -185,13 +196,14 @@ class Badges {
     this.data = new Float32Array(cap * 4);
     const plane = new THREE.PlaneGeometry(1, 1), geo = this.geo = new THREE.InstancedBufferGeometry(); geo.setIndex(plane.index); geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv);
     this.attr = new THREE.InstancedBufferAttribute(this.data, 4); this.attr.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aB', this.attr); geo.instanceCount = 0;
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, uniforms: { map: { value: this.tex } },
-      vertexShader: `attribute vec4 aB; varying vec2 vUv;
-        void main(){ vec4 mv = viewMatrix * vec4(aB.xyz, 1.0); mv.xy += position.xy * vec2(${BADGE_W.toFixed(1)}, ${BADGE_H.toFixed(1)});
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, uniforms: { map: { value: this.tex }, uEye: EYE },
+      vertexShader: `attribute vec4 aB; uniform float uEye; varying vec2 vUv; varying float vA;
+        void main(){ vec4 mv = viewMatrix * vec4(aB.xyz, 1.0); float k = mix(1.0, clamp(-mv.z / 800.0, 0.12, 1.0), uEye);   // Walk mode: screen-constant plates
+          mv.xy += (position.xy * vec2(${BADGE_W.toFixed(1)}, ${BADGE_H.toFixed(1)}) + vec2(0.0, ${(BADGE_H / 2).toFixed(1)})) * k - vec2(0.0, ${(BADGE_H / 2).toFixed(1)}); vA = mix(1.0, smoothstep(40.0, 80.0, -mv.z), uEye);
           gl_Position = projectionMatrix * mv; float cx = mod(aB.w, ${COLS}.0), cy = floor(aB.w / ${COLS}.0);
           vUv = (vec2(cx, ${ROWS - 1}.0 - cy) + uv) / vec2(${COLS}.0, ${ROWS}.0); }`,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv;
-        void main(){ vec4 t = texture2D(map, vUv); if (t.a < 0.02) discard; gl_FragColor = t;
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vA;
+        void main(){ vec4 t = texture2D(map, vUv); t.a *= vA; if (t.a < 0.02) discard; gl_FragColor = t;
           #include <colorspace_fragment>
         }` });
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 12; this.mesh.visible = false; ctx.scene.add(this.mesh);
@@ -361,9 +373,13 @@ export class TowerLayer {
       }
       return out.set(t.x, 34, t.y);
     };
-    this.views = new Map(); this.root = new THREE.Group(); ctx.scene.add(this.root);
+    this.views = new Map(); this.dying = []; this.root = new THREE.Group(); ctx.scene.add(this.root);
     this.badges = new Badges(ctx);
     this.range = markerMesh(0.1, 0); this.selRing = markerMesh(0, 10); this.selRing.material.uniforms.uLine.value = 3.2; this.root.add(this.range, this.selRing);
+    // Sun Temple offering: the altar's reach (dashed gold) and a ring on every tower that may be offered — gold when
+    // eligible, pulsing fire-red when ticked for sacrifice (ui.offering, see docs/handoff/v21-balance.md)
+    this.altarRing = markerMesh(0.05, 24); this.altarRing.material.uniforms.uColor.value.set(0xffc145); this.root.add(this.altarRing);
+    this.offerRings = [];
     this.ghost = null;
     // night maps (cave, neon, abyss…): towers get a rim light, or basalt and iron vanish into the ground
     const th = THEMES?.[ctx.game?.map?.theme], g = th ? new THREE.Color(th.grass) : null, lum = g ? 0.2126 * g.r + 0.7152 * g.g + 0.0722 * g.b : 1;
@@ -377,6 +393,7 @@ export class TowerLayer {
 
   update(dt, ui) {
     const { game: g, time } = this.ctx, seen = this.seen || (this.seen = new Set()); seen.clear();
+    EYE.value = this.ctx.view === 'explore' ? 1 : 0;
     this.badges.begin();
     for (const t of g.towers) {
       seen.add(t.id);
@@ -396,7 +413,21 @@ export class TowerLayer {
       if (v.badge.visible && (label || t.stars)) this.badges.push(t.x, v.top * this.ctx.M * v.group.scale.x + 8, t.y, this.badges.cell(label, Math.min(3, t.stars || 0), t.hero ? '#80deea' : LEVEL_COLORS[t.vis || 1]));
       if (t.frenzyT > 0) this.frenzyRing(v, time); else if (v.frenzy) v.frenzy.visible = false;
     }
-    for (const [id, v] of this.views) if (!seen.has(id)) { v.dispose(); this.views.delete(id); }
+    // towers offered to the Sun God Temple are not dropped at once: they burn away into gold light over ~1.3 s
+    const q = g.fx; let sac = null;
+    if (q) for (let i = 0; i < q.length; i++) if (q[i].type === 'sacrifice') (sac || (sac = [])).push(q[i]);
+    for (const [id, v] of this.views) if (!seen.has(id)) {
+      this.views.delete(id);
+      const p = v.group.position, ev = sac?.find((e) => (e.x - p.x) ** 2 + (e.y - p.z) ** 2 < 36);
+      if (ev && v.mesh) { this.dying.push({ v, t: 0 }); v.badge.visible = false; } else v.dispose();
+    }
+    for (let i = this.dying.length - 1; i >= 0; i--) {
+      const d = this.dying[i], v = d.v; d.t += dt; const u = Math.min(1, d.t / 1.3);
+      v.mat.userData.uDis.value = 0.04 + 0.96 * u * u * (3 - 2 * u); v.mesh.castShadow = u < 0.5;
+      v.animate(dt, time, { angle: -v.yaw, recoil: 0, aims: false, heat: 1.2 });
+      v.group.position.y = u * u * 12; if (v.big) v.group.scale.multiplyScalar(v.big);
+      if (u >= 1) { v.dispose(); this.dying.splice(i, 1); }
+    }
     this.badges.end();
 
     // selection + range
@@ -406,6 +437,20 @@ export class TowerLayer {
       this.showRange(sel.x, sel.y, sel.eff.range, 0xffffff);
       const r = TOWER_R * 1.75, m = this.selRing; m.visible = true; m.position.set(sel.x, 1.4, sel.y); m.scale.set(r, 1, r); m.material.uniforms.uR.value = r; m.rotation.y = time * 0.9;
     }
+    // Sun Temple offering selection
+    this.altarRing.visible = false; let oi = 0;
+    const off = ui?.offering;
+    if (off?.temple) {
+      const a = this.altarRing; a.visible = true; a.position.set(off.temple.x, 1.1, off.temple.y); a.scale.set(off.r, 1, off.r); a.material.uniforms.uR.value = off.r; a.rotation.y = -time * 0.25;
+      for (const c of off.candidates || []) {
+        let m = this.offerRings[oi];
+        if (!m) { m = markerMesh(0, 0); m.material.uniforms.uLine.value = 3; this.offerRings.push(m); this.root.add(m); }
+        const chosen = off.chosen?.includes(c), r = TOWER_R * (chosen ? 1.5 + 0.12 * Math.sin(time * 7) : 1.45);
+        m.visible = true; m.position.set(c.x, 1.3, c.y); m.scale.set(r, 1, r); m.material.uniforms.uR.value = r;
+        m.material.uniforms.uColor.value.set(chosen ? 0xff3d2e : 0xffd166); oi++;
+      }
+    }
+    for (; oi < this.offerRings.length; oi++) this.offerRings[oi].visible = false;
     // placement ghost
     const gh = ui?.ghost;
     if (gh) {
@@ -437,7 +482,8 @@ export class TowerLayer {
 
   dispose() {
     for (const v of this.views.values()) v.dispose(); this.views.clear(); this.ghost?.dispose();
-    this.badges.dispose(); for (const m of [this.range, this.selRing]) { m.material.dispose(); }
+    for (const d of this.dying) d.v.dispose(); this.dying.length = 0;
+    this.badges.dispose(); for (const m of [this.range, this.selRing, this.altarRing, ...this.offerRings]) { m.material.dispose(); }
     this.ctx.scene.remove(this.root);
   }
 }

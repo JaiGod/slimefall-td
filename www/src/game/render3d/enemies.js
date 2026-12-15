@@ -166,6 +166,10 @@ export class EnemyLayer {
   /** Health bar above a point: dark plate, fill that drains to the left, colour by fraction. */
   bar(x, h, z, w, f, c, thick = 3.2) {
     const r = this.right;
+    if (this.ctx.view === 'explore') {                 // Walk mode: bars keep a sane screen size near the camera, and vanish at it
+      const p = this.ctx.camera.position, d = Math.hypot(x - p.x, h - p.y, z - p.z); if (d < 45) return;
+      const k = Math.min(1, Math.max(0.2, d / 700)); w *= k; thick *= k;
+    }
     this.billboard(this.over, x, h, z, w + 2.4, thick + 2.4, CELL.solid, this.col.barBg, 0.8);
     const fw = w * Math.max(0, Math.min(1, f)), off = (fw - w) / 2;
     if (fw > 0.2) this.billboard(this.over, x + r.x * off, h + r.y * off, z + r.z * off, fw, thick, CELL.solid, c, 1);

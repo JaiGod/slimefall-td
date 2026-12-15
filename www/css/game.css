@@ -28,6 +28,7 @@ body.ingame #toasts { top: auto; bottom: 66px; left: calc(50% - 150px); flex-dir
 #gamemain { flex: 1; display: flex; min-height: 0; }
 #fieldwrap { flex: 1; position: relative; display: grid; place-items: center; min-width: 0; background: var(--ink); overflow: hidden; }
 #field { display: block; border-radius: 4px; box-shadow: 0 0 30px rgba(0, 0, 0, .6); touch-action: none; }
+#fieldwrap.fills #field { border-radius: 0; box-shadow: none; }
 #fieldwrap.placing > :not(canvas) { pointer-events: none !important; opacity: .45; transition: opacity .15s; }
 
 #waveinfo { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 3px; min-height: var(--tap); justify-content: center; padding: 6px 10px 8px; text-align: left; background: rgba(18, 28, 23, .9); border: 1px solid var(--brass-lo); border-radius: var(--r-m); box-shadow: var(--edge), 0 6px 16px rgba(0, 0, 0, .4); overflow: hidden; max-width: 46%; }
@@ -73,7 +74,10 @@ body.ingame #toasts { top: auto; bottom: 66px; left: calc(50% - 150px); flex-dir
 .boss-name { font-family: var(--display); font-weight: 700; text-shadow: 0 2px 4px #000; font-size: 15px; color: #ffd9d2; }
 #bossbar .bar { height: 12px; border: 1px solid #000; box-shadow: 0 0 0 1px var(--brass-lo); margin-top: 2px; }
 
-#abilities { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 60%; }
+#abilities { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; flex-wrap: nowrap; max-width: calc(100% - 180px); overflow-x: auto; overflow-y: visible; padding: 6px 2px 2px; scrollbar-width: none; }
+#abilities::-webkit-scrollbar { display: none; }
+.ab { flex: 0 0 auto; }
+.ab .ab-n { position: absolute; right: -3px; top: -5px; min-width: 20px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--brass); color: var(--brass-ink); font-size: 10.5px; font-weight: 800; display: grid; place-items: center; z-index: 1; }
 .ab { --p: 0; position: relative; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 21px; background: conic-gradient(var(--arcane) calc(var(--p) * 1turn), rgba(255, 255, 255, .12) 0); opacity: .8; }
 .ab::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #171b24; }
 .ab span { position: relative; }
@@ -202,3 +206,21 @@ body.ingame #toasts { top: auto; bottom: 66px; left: calc(50% - 150px); flex-dir
   #tip { width: 250px; font-size: 12px; padding: 8px 10px; gap: 4px; }
   #banner { top: 46%; }
 }
+
+/* ── Sun God Temple altar (towerpanel.js altar()) ── */
+.altar { margin: 8px 0; padding: 10px; border-radius: var(--r-m); background: linear-gradient(180deg, rgba(255, 182, 39, .12), rgba(255, 106, 31, .06)); border: 1px solid rgba(255, 182, 39, .45); display: grid; gap: 6px; }
+.altar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.altar-head b { color: #ffd166; } .altar-head span { font-variant-numeric: tabular-nums; font-weight: 700; }
+.altar-sub, .altar-hint { color: var(--muted); font-size: 12px; margin: 0; }
+.altar .btn.offer { width: 100%; }
+.offer-list { display: grid; gap: 4px; max-height: 210px; overflow-y: auto; }
+.offer-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--r-s, 6px); background: rgba(255, 255, 255, .04); cursor: pointer; }
+.offer-row.on { background: rgba(255, 106, 31, .22); outline: 1px solid #ff6a1f; }
+.offer-row .o-em { font-size: 18px; }
+.offer-row .o-name { display: grid; font-size: 13px; } .offer-row .o-name small, .offer-row .o-val small { color: var(--muted); font-size: 11px; }
+.offer-row .o-val { display: grid; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.offer-row .o-val small { color: #ffd166; }
+.offer-sum { font-size: 12.5px; font-weight: 700; color: #ffd166; }
+.offer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.offer-confirm ul { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.offer-confirm li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, .05); }

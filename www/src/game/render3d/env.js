@@ -54,7 +54,7 @@ export class EnvLayer {
     const noiseTex = this.noiseTex = cloudTexture(256, 5); this.owned.push(noiseTex);
     const terr = this.terrain = buildTerrain({ env, th, tileTex, exits: ends.exits, seed, low });
     share.heightAt = terr.heightAt; this.haze = terr.haze; this.haze0 = terr.haze.clone(); this.root.add(terr.mesh);
-    const aprons = buildAprons(ends.exits, th, env); if (aprons) this.root.add(aprons);
+    const aprons = buildAprons(ends.exits, th, env); if (aprons) { this.root.add(aprons); if (aprons.material?.map) this.owned.push(aprons.material.map); }   // (its canvas texture was never freed)
     this.anim = [];                                    // shader uniform blocks with uTime / uDim
     if (env.liquid) { const l = buildLiquid({ env, heightAt: terr.heightAt, noiseTex, haze: terr.haze }); this.root.add(l.mesh); this.anim.push(l.uniforms); }
     if (env.below) { const b = buildBelow({ env, noiseTex }); this.root.add(b.mesh); this.anim.push(b.uniforms); }
@@ -125,7 +125,7 @@ export class EnvLayer {
   }
 
   dispose() {
-    this.scenery.dispose();
+    this.scenery.dispose(); this.weather.dispose();
     this.ctx.scene.remove(this.root);
     this.root.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); });
     for (const t of this.owned) t.dispose();

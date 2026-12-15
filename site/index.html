@@ -2,11 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <!-- The landing page runs no script at all (docs/SECURITY.md §3). Styles are inline in this file. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Slimefall TD — Free Tower Defense Game</title>
-  <meta name="description" content="Slimefall TD is a free, original tower defense game. 36 towers in full 3D, 474 upgrades, 6 heroes, 22 maps, bosses, roguelike Expeditions, daily challenges and more. Play in your browser or install on Android, Windows, macOS and Linux." />
+  <meta name="description" content="Slimefall TD is a free, original tower defense game. 38 towers in full 3D, 482 upgrades, 6 heroes, 22 maps, bosses, roguelike Expeditions, daily challenges and more. Play in your browser or install on Android, Windows, macOS and Linux." />
   <meta property="og:title" content="Slimefall TD 🟢 Free Tower Defense" />
-  <meta property="og:description" content="36 towers in 3D · 474 upgrades · bosses · roguelike runs · play free in your browser" />
+  <meta property="og:description" content="38 towers in 3D · 482 upgrades · bosses · roguelike runs · play free in your browser" />
   <meta property="og:image" content="assets/banner.png" />
   <meta name="theme-color" content="#14532d" />
   <link rel="icon" href="play/icons/icon.svg" type="image/svg+xml" />
@@ -61,7 +64,7 @@
         <a class="btn alt" href="play/?music=off">🔇 Play without music</a>
         <a class="btn alt" href="#download">📲 Download the app</a>
       </div>
-      <div class="stats"><div>🗼 36 towers</div><div>⬆️ 474 upgrades</div><div>🦸 6 heroes</div><div>🗺️ 22 maps</div><div>👑 3 bosses</div><div>🏅 45 achievements</div></div>
+      <div class="stats"><div>🗼 38 towers</div><div>⬆️ 482 upgrades</div><div>🦸 6 heroes</div><div>🗺️ 22 maps</div><div>👑 3 bosses</div><div>🏅 45 achievements</div></div>
       <img class="shot-main" src="assets/screenshots/gameplay.png" alt="Slimefall gameplay: towers defending a winding path from slimes" />
     </div>
   </header>
@@ -91,7 +94,7 @@
     <section>
       <h2>✨ What's inside</h2>
       <div class="grid">
-        <div class="card"><div class="em">🗼</div><h3>36 towers, 474 upgrades</h3><p>30 towers with 3 paths × 5 tiers and a "Triad" crosspath rule, plus 5 siege towers that grow from Mk I to Mk V.</p></div>
+        <div class="card"><div class="em">🗼</div><h3>38 towers, 482 upgrades</h3><p>30 towers with 3 paths × 5 tiers, a "Triad" crosspath rule and a Paragon form for each, plus 8 towers that grow from Mk I to Mk V.</p></div>
         <div class="card"><div class="em">🏰</div><h3>A real 3D world</h3><p>Every tower is a Blender-built model that visibly transforms through five levels. Prefer the original look? Classic 2D is one setting away.</p></div>
         <div class="card"><div class="em">💥</div><h3>Siege towers</h3><p>Arcane Obliterator, Tesla Nexus, Inferno Forge, Railgun Bastion and Void Annihilator: meteors, chain lightning, a solar lance, orbital strikes and black holes.</p></div>
         <div class="card"><div class="em">🧬</div><h3>Tower fusion</h3><p>Put Frost next to Ember and get a Steam Geyser. Tesla + Prism = Stormlens. 7 secret fusions.</p></div>

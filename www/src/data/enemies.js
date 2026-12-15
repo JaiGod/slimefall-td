@@ -21,6 +21,8 @@
  *                forward (cooldown `cd`). Stunned or frozen slimes cannot blink.
  *  squad         how waves.js fields the type: { cost (wave budget per head), gap:[min,max] s, max, intro (count on its unlock wave) }.
  *                A specialist's `cash` bounty makes up for the pops its squad displaces (cost − RBE), so income per wave is unchanged.
+ *  drain         { r, rate }: summons (the Watcher) within r lose `rate` extra seconds of life per second; minions lose health.
+ *  hitCap        no single hit removes more than this share of its max health (a ward against one-shots).
  *  tip           one line for the Almanac / wave preview: how to counter it.
  *
  * Damage types: sharp, blast, fire, ice, energy, magic, poison, nature
@@ -67,6 +69,13 @@ export const ENEMIES = {
               squad: { cost: 360, gap: [3.5, 5], max: 8, intro: 1 },
               tip: 'A flying behemoth: slow, tough, and it bursts into Wisps. Needs sustained anti-air — traps and minions cannot touch it.' },
 
+  hollowmaw:{ name: 'Hollowmaw', hp: 70,  speed: 50,  r: 15, color: '#2d2a3e', children: ['glob', 'glob'], drain: { r: 130, rate: 1 }, cash: 30,
+              squad: { cost: 120, gap: [2.0, 3.2], max: 14, intro: 2 },
+              tip: 'Feeds on summoned things: the Watcher, golems and war machines lose their strength near it. Kill it before your summons reach it.' },
+  bulwark:  { name: 'Bulwark',   hp: 180, speed: 44,  r: 18, color: '#7a6a58', children: ['shell', 'shell'], armor: 2, hitCap: 0.06, cash: 45,
+              squad: { cost: 280, gap: [2.4, 3.6], max: 12, intro: 2 },
+              tip: 'No single hit can take more than 6% of its health: snipers, nukes and the Watcher\'s gaze are wasted on it. Grind it down with many fast hits.' },
+
   // ---- Behemoths --------------------------------------------------------
   titan:    { name: 'Gloop Titan',   hp: 220,  speed: 40, r: 30, color: '#5b8c5a', children: ['crystal', 'crystal', 'crystal', 'crystal'], big: true, cash: 40 },
   royal:    { name: 'Royal Gel',     hp: 850,  speed: 30, r: 38, color: '#c9a227', children: ['titan', 'titan', 'titan'], big: true, cash: 80 },
@@ -81,12 +90,14 @@ export const ENEMIES = {
             phases: [0.66, 0.33], title: 'The Rift opens. Its king steps through.' },
 };
 
+Object.setPrototypeOf(ENEMIES, null); // ids from saves and peers are looked up here: no prototype keys (security S3)
+
 /** Single-child chain used by Regen slimes to regrow back toward their origin. */
 export const REGEN_PARENT = { drip: 'blob', blob: 'glob', glob: 'ooze', ooze: 'jelly' };
 export const REGEN_RANK = { drip: 0, blob: 1, glob: 2, ooze: 3, jelly: 4 };
 
 /** Red-Blob-Equivalent: total layers (lives lost on leak, wave budget). Memoised. */
-const rbeCache = {};
+const rbeCache = Object.create(null);
 export function rbe(type) {
   if (rbeCache[type] != null) return rbeCache[type];
   const d = ENEMIES[type];
@@ -101,7 +112,7 @@ export const UNLOCK_WAVE = {
   leaper: 24, shell: 26, healer: 28, prism: 30, crystal: 34, titan: 38, disruptor: 44,
   royal: 55, colossus: 76,
   // specialists
-  dart: 12, wisp: 17, aegis: 23, mossback: 29, blink: 33, necro: 37, gasbag: 47,
+  dart: 12, wisp: 17, aegis: 23, mossback: 29, blink: 33, necro: 37, hollowmaw: 41, gasbag: 47, bulwark: 52,
 };
 
 /** Shield tuning shared by every shielded type. */

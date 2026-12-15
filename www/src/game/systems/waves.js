@@ -5,6 +5,7 @@
 import { W, H } from '../../config.js';
 import { genWave } from '../../data/waves.js';
 import { WAVE_REWARD } from '../../data/meta.js';
+import { PARAGON } from '../../data/paragons.js';
 
 /** Banked cash that earns interest is capped (Honey Hive Bank path). */
 const BANK_CAP = 15000;
@@ -87,6 +88,8 @@ export class WaveManager {
       if (s.bank) bank[t.owner === 1 ? 1 : 0] = Math.max(bank[t.owner === 1 ? 1 : 0], s.bank);
       if (s.lifeRegen && !this.sandbox) this.lives += s.lifeRegen;
       if (t.hero) this.heroXp(t, 25 + this.wave * 6);
+      // XP points (Paragons): every roster tower that fought this wave earns a service bonus
+      if (t.dmgDone > (t.xpMark || 0)) { t.xpMark = t.dmgDone; this.awardXp(t, PARAGON.xpWave); }
     }
     if (bank[0]) this.gain(Math.min(this.cash, BANK_CAP) * bank[0], false);
     if (bank[1] && this.cfg.coop) this.cash2 += Math.min(this.cash2, BANK_CAP) * bank[1];

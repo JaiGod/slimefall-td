@@ -97,7 +97,7 @@ export const MAPS = [
     [[[-1, 14], [6, 14], [6, 4], [14, 4], [14, 14], [20, 14], [20, 4], [27, 4], [27, 10], [33, 10]]], { weather: ['fog', 'rain'], event: 'spooky' }),
 ];
 
-export const MAP_MAP = Object.fromEntries(MAPS.map((m) => [m.id, m]));
+export const MAP_MAP = Object.assign(Object.create(null), Object.fromEntries(MAPS.map((m) => [m.id, m]))); // no prototype (security S3)
 export const CAMPAIGN = MAPS.filter((m) => !m.secret && !m.event);
 
 export const REGIONS = {

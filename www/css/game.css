@@ -191,7 +191,7 @@ body.ingame #toasts { top: auto; bottom: 66px; left: calc(50% - 150px); flex-dir
 /* landscape phones: one column of cards, icon-only rail, compact overlays */
 @media (max-height: 500px) {
   #topbar { height: 48px; padding: 0 6px; } .stat { font-size: 14px; padding: 5px 8px; gap: 4px; } .tb-left, .tb-right { gap: 4px; }
-  #side { width: 224px; } .rail { width: 50px; padding: 3px; } .cat { min-height: var(--tap); } .cat small { display: none; }
+  #side { width: 224px; } .rail { width: 51px; padding: 3px; }   /* 51: 3 + 44 + 3 + the 1 px border, so a category tab is a full 44 px wide */ .cat { min-height: var(--tap); } .cat small { display: none; }
   .side-body { padding: 6px; gap: 6px; }
   .shop { grid-template-columns: 1fr; gap: 4px; } .shop-head { font-size: 14px; }
   .card { flex-direction: row; gap: 7px; min-height: var(--tap); padding: 4px 8px; box-shadow: inset 3px 0 0 var(--tc, var(--line)); }
@@ -206,6 +206,9 @@ body.ingame #toasts { top: auto; bottom: 66px; left: calc(50% - 150px); flex-dir
   #tip { width: 250px; font-size: 12px; padding: 8px 10px; gap: 4px; }
   #banner { top: 46%; }
 }
+
+/* touch on any screen (a 1024×768 tablet too): the damage meter's header and rows are buttons */
+@media (pointer: coarse) { .dm-head, .dm-row { min-height: var(--tap); } }
 
 /* ── Sun God Temple altar (towerpanel.js altar()) ── */
 .altar { margin: 8px 0; padding: 10px; border-radius: var(--r-m); background: linear-gradient(180deg, rgba(255, 182, 39, .12), rgba(255, 106, 31, .06)); border: 1px solid rgba(255, 182, 39, .45); display: grid; gap: 6px; }
@@ -224,3 +227,25 @@ body.ingame #toasts { top: auto; bottom: 66px; left: calc(50% - 150px); flex-dir
 .offer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .offer-confirm ul { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; }
 .offer-confirm li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, .05); }
+
+/* ── Paragons, Watcher rift, Crimson Sanctum (towerpanel.js paragonBox / rift / sanctum) ── */
+.tp-head.paragon { background: linear-gradient(120deg, rgba(255, 233, 168, .18), transparent 70%); border-radius: var(--r-m); }
+.tp-head.paragon .tp-name { color: #ffe9a8; text-shadow: 0 0 10px rgba(255, 233, 168, .45); }
+.pxp { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; margin: 6px 0; padding: 8px 10px; border-radius: var(--r-m); background: rgba(255, 233, 168, .06); border: 1px solid rgba(255, 233, 168, .18); }
+.pxp b { text-align: right; color: #ffe9a8; font-variant-numeric: tabular-nums; } .pxp small { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+.paragon-box { margin: 8px 0; padding: 10px; border-radius: var(--r-m); display: grid; gap: 6px;
+  background: linear-gradient(180deg, rgba(255, 233, 168, .14), rgba(255, 255, 255, .03)); border: 1px solid rgba(255, 233, 168, .5); }
+.paragon-box .altar-head b { color: #ffe9a8; }
+.paragon-box .p-title { margin: 0; font-style: italic; color: #f5e6c4; font-size: 12.5px; }
+.paragon-box .btn.ascend { width: 100%; min-height: 44px; }
+.p-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.p-checks li { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: baseline; font-size: 12.5px; color: #ffb4a8; }
+.p-checks li.ok { color: #b7f5c4; } .p-checks li i { font-style: normal; font-weight: 800; } .p-checks li small { color: var(--muted); font-size: 11.5px; text-align: right; }
+.rift { margin: 8px 0; padding: 10px; border-radius: var(--r-m); display: grid; gap: 6px; background: linear-gradient(180deg, rgba(127, 92, 255, .16), rgba(111, 243, 255, .05)); border: 1px solid rgba(127, 92, 255, .5); }
+.rift .altar-head b { color: #cbb8ff; }
+.altar.crimson { background: linear-gradient(180deg, rgba(200, 16, 46, .16), rgba(232, 184, 74, .06)); border-color: rgba(200, 16, 46, .55); }
+.altar.crimson .altar-head b, .altar-sub.crimson { color: #ff8a98; }
+/* touch: every row and button in these flows is at least 44 px tall */
+.offer-row { min-height: 44px; } .offer-row input { width: 20px; height: 20px; }
+.offer-btns .btn { min-height: 44px; }
+@media (max-height: 430px) { .offer-list { max-height: 150px; } .paragon-box .p-title { display: none; } }

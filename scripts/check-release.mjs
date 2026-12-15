@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process';
 /**
  * check-release.mjs — static release checks (part of `npm test`, no browser needed).
  *
@@ -80,6 +81,10 @@ const OLD = /jaineil32624/i, skip = /(^|\/)(node_modules|_site|dist|android|ios|
 const scan = (dir) => { for (const f of readdirSync(dir)) { const p = join(dir, f), rel = relative(root, p).replace(/\\/g, '/'); if (skip.test(rel)) continue;
   if (statSync(p).isDirectory()) scan(p); else if (/\.(js|mjs|cjs|json|md|html|css|yml|yaml|webmanifest|py|sh|txt)$/.test(f) && rel !== 'scripts/check-release.mjs' && OLD.test(readFileSync(p, 'utf8'))) bad(`${rel} still mentions the repository's old account`); } };
 scan(root);
+
+// ───────────── CSP (security S9): the inline import map's hash in www/index.html must match ─────────────
+{ const csp = join(root, '.github/scripts/check-csp.mjs');
+  if (existsSync(csp)) { const r = spawnSync(process.execPath, [csp], { encoding: 'utf8' }); if (r.status) bad('CSP check failed: ' + (r.stderr || r.stdout).trim().split('\n').slice(0, 4).join(' | ')); } }
 
 for (const w of warnings) console.warn('  ⚠ ' + w);
 if (problems.length) { console.error(`RELEASE CHECK FAILED (${problems.length})\n` + problems.map((p) => '  ✗ ' + p).join('\n')); process.exit(1); }

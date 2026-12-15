@@ -7,7 +7,7 @@ import { ENEMIES, REGEN_PARENT, REGEN_RANK, SHIELD, rbe, summonType } from '../.
 import { endlessScale } from '../../data/waves.js';
 import { Path } from '../path.js';
 import { dist2, TAU, clamp } from '../../util.js';
-import { nextId, CELL, COLS, ROWS, BOSS_HP, BOSS_BASE, BOSS_GROWTH } from './common.js';
+import { CELL, COLS, ROWS, BOSS_HP, BOSS_BASE, BOSS_GROWTH } from './common.js';
 
 /**
  * Air lane for one road: a straight line from the road's spawn to its exit. When that line barely crosses the
@@ -25,6 +25,8 @@ function airLane(path) {
 
 /** Wave from which the per-wave HP growth (`hpWave` in DIFFICULTIES) starts. */
 export const HP_WAVE_FROM = 12;
+/** 2.2: + `per` of HP per wave after wave `from` (docs/BALANCING.md "2.2: Paragons, the Watcher and stronger slimes"). */
+export const LATE_SURGE = { from: 55, per: 0.01 };
 
 export class EnemyManager {
   /** A boss's HP at a given wave (also used by the boss bar and the balance bot). */
@@ -44,6 +46,8 @@ export class EnemyManager {
     let s = base * (1 + (D.hpWave || 0) * Math.max(0, this.wave - HP_WAVE_FROM)) * es * (1 + this.G.enemyHp);
     if (def.big && this.mods.has('tough')) s *= 1.5;
     if (this.wave > 60 && def.big) s *= 1 + (this.wave - 60) * 0.02;
+    // 2.2 late surge: Paragons and the Watcher arrive around wave 45–55, so the late waves grow a little faster
+    if (this.wave > LATE_SURGE.from) s *= 1 + (this.wave - LATE_SURGE.from) * LATE_SURGE.per;
     return s;
   }
 
@@ -58,7 +62,7 @@ export class EnemyManager {
     else if (!def.fragile && (def.hp > 1 || this.wave > HP_WAVE_FROM)) hp = def.hp * (hpX = this.enemyHpScale(def));
     if (flags.fortified) { hp *= 2; hpX *= 2; }
     const speed = this.enemySpeed(def, flags.swift);
-    const e = { id: nextId(), type, def, hp, maxHp: hp, d, pi, x: -100, y: -100, a: 0, r: def.r, baseSpeed: speed, curSpeed: speed,
+    const e = { id: this.uid(), type, def, hp, maxHp: hp, d, pi, x: -100, y: -100, a: 0, r: def.r, baseSpeed: speed, curSpeed: speed,
       phase: !!flags.phase && !def.big, regen: !!flags.regen && !def.big, fortified: !!flags.fortified, swift: !!flags.swift,
       shiny: !def.big && !def.rare && this.rng() < 1 / 600, slowF: 0, slowT: 0, stunT: 0, dot: 0, dotT: 0, dotTick: 0, dotType: null, dotSrc: null,
       armor: def.armor || 0, brittle: false, shieldT: 0, half: false, phaseIdx: 0, aiT: 1 + this.rng() * 3, regenT: 0, origin: origin || type,
@@ -100,6 +104,7 @@ export class EnemyManager {
       if (e.shieldBreakT > 0) e.shieldBreakT -= dt;
       if (e.blinkFx > 0) e.blinkFx -= dt;
       if (e.bornT > 0) e.bornT -= dt;
+      if (e.capT > 0) e.capT -= dt;
       if (e.shieldMax > 0 && e.shield < e.shieldMax) {
         if (e.shieldCd > 0) e.shieldCd -= dt;
         else if (this.time - (e.lastHit || -9) > SHIELD.delay) e.shield = Math.min(e.shieldMax, e.shield + e.shieldMax * SHIELD.rate * dt);
@@ -222,7 +227,7 @@ export class EnemyManager {
    */
   absorb(e, d, s /* , t */) {
     if (e.shield > 0) {
-      const x = s?.dtype === 'energy' ? SHIELD.energyX : 1, soak = Math.min(d, e.shield / x);
+      const x = s?.dtype === 'energy' || s?.gaze ? SHIELD.energyX : 1, soak = Math.min(d, e.shield / x);
       e.shield -= soak * x; e.shieldCd = SHIELD.delay; d -= soak;
       if (e.shield <= 1e-6) {
         e.shield = 0; e.shieldBreakT = 0.45;

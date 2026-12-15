@@ -38,9 +38,13 @@ class App {
     window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
     this.bindSecrets();
     this.loop = this.loop.bind(this); this.last = performance.now(); requestAnimationFrame(this.loop);
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.game && !this.game.over) { if (!$('.modal-wrap')) this.hud?.pauseMenu(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.save(true); if (this.game && !this.game.over && !this.net && !$('.modal-wrap')) this.hud?.pauseMenu(); } });
+    // phones and the desktop shell can kill a hidden page without another event: write the (debounced) profile now
+    window.addEventListener('pagehide', () => this.save(true));
     const ch = params.get('challenge');
     this.show('title');
+    // online play: an invite (#join=…) or a reply (#reply=…) link opens the lobby (src/net, loaded only when needed)
+    if (/^#(join|reply)=/.test(location.hash)) import('./net/ui.js').then((n) => n.handleHash(this)).catch((e) => console.warn('Online play unavailable', e));
     // returning players are greeted by the daily reward (new players meet the game first; the title badge is enough)
     if (!ch && this.profile.stats.waves && loginState(this.profile).claimable) loginDialog(this);
     if (ch) { try { Menus.challengeEditor(this, decode(ch)); } catch { toast('Invalid challenge link', 'bad'); } }
@@ -67,21 +71,22 @@ class App {
   }
 
   // ───────────── game sessions ─────────────
-  /** cfg: { mapId, diff, mode, modifiers, relics, ... } */
-  startGame(cfg, checkpoint = null) {
+  /** cfg: { mapId, diff, mode, modifiers, relics, ... }; opts (online play): { net, simProfile } */
+  startGame(cfg, checkpoint = null, opts = {}) {
     const p = this.profile;
     cfg = { relics: p.equipped.slice(), heroId: p.hero, ...cfg };
     const story = STORY[cfg.mapId];
     // the story belongs to the campaign: a Daily, Expedition or Challenge that happens to visit a map first must not play (and use up) its chapter
     if (!checkpoint && story && !p.seen[cfg.mapId] && ['campaign', 'coop', undefined].includes(cfg.mode)) {
       p.seen[cfg.mapId] = true; this.save();
-      return Menus.cutscene(this, story, () => this.startGame(cfg));
+      return Menus.cutscene(this, story, () => this.startGame(cfg, null, opts));
     }
     this.lastCfg = cfg;
     this.recordGame(false);
     this.teardown();
     this.run = { pops: 0, waves: 0, perfect: 0, bestStreak: 0, gems: 0, xp: 0, levels: 0 };  // whole-game tally (the session resets every wave)
-    const game = new Game(cfg, p, { onEvent: (t, d) => this.onGameEvent(t, d), sfx: (n) => audio.sfx(n) });
+    this.net = opts.net || null;
+    const game = new Game(cfg, opts.simProfile || p, { onEvent: (t, d) => this.onGameEvent(t, d), sfx: (n) => audio.sfx(n) });
     this.game = game;
     this.renderer = createRenderer(game, p);
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-game'));
@@ -102,10 +107,11 @@ class App {
   teardown() { document.body.classList.remove('ingame'); this.explore?.destroy(); this.explore = null; this.hud?.destroy(); this.renderer?.dispose(); this.hud = null; this.game = null; this.renderer = null; }
 
   loop(now) {
-    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    requestAnimationFrame(this.loop);   // first: one frame that throws must not stop the game for good
+    const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = now;
     const g = this.game;
     if (g && this.hud) {
-      g.tick(dt);
+      if (this.net) this.net.tick(dt); else g.tick(dt);   // online: the lockstep session advances the sim
       this.fxSounds(g);   // before draw(): the renderer empties the event queue
       this.explore?.update(dt);   // Walk mode input → walker state, ghost in front of the walker (moves in real time, also while paused)
       this.renderer.draw(g.paused ? 0 : dt * g.speed, this.hud.ui);
@@ -114,26 +120,10 @@ class App {
       const inten = g.boss ? 1 : g.waveActive ? Math.min(0.95, 0.45 + g.enemies.length / 250 + g.wave / 200) : 0.25;
       audio.setMood(g.boss ? 'boss' : 'battle', inten);
     }
-    requestAnimationFrame(this.loop);
   }
 
-  /** Sounds for the big moments, read from the same one-shot event queue the renderer draws (audio.js throttles each name). */
-  fxSounds(g) {
-    if (!audio.sfxOn) return;
-    for (const ev of g.fx) {
-      switch (ev.type) {
-        case 'hit': if (ev.crit) audio.sfx('crit'); break;
-        case 'explosion': if (ev.implode) audio.sfx('void'); else if (ev.power >= 1) audio.sfx('explosionBig'); break;
-        case 'shockwave': if (ev.r >= 100) audio.sfx('shockwave'); break;
-        case 'meteor': audio.sfx('meteor'); break;
-        case 'muzzle': if (ev.def === 'bastion') audio.sfx('rail'); else if (ev.def === 'void') audio.sfx('void'); break;
-        case 'shieldhit': audio.sfx('shield'); break;
-        case 'shieldbreak': audio.sfx('shieldbreak'); break;
-        case 'teleport': audio.sfx('teleport'); break;
-      }
-    }
-    if (!g.paused) for (const t of g.towers) if (t.beamTo) { audio.sfx('flame'); break; }
-  }
+  /** Every sound a game frame makes (fx events, per-tower launch sounds, beam loops, Watcher gaze), read from the same one-shot event queue the renderer draws. */
+  fxSounds(g) { audio.gameFrame(g); }
 
   onGameEvent(type, d) {
     const g = this.game, hud = this.hud; if (!hud) return;
@@ -159,7 +149,7 @@ class App {
   flushSession() {
     const g = this.game; if (!g || g.sandbox) { if (g) g.session = g.freshSession(); return; }
     const s = g.session, p = this.profile, run = this.run;
-    for (const k of ['pops', 'cashEarned', 'behemoths', 'bosses', 'abyssKills', 'abilitiesUsed', 'towersPlaced', 'upgrades', 'tier5', 'fusions', 'goldens', 'shinies', 'ducks', 'waves', 'perfectWaves', 'siegeBuilt', 'sacrifices']) if (s[k]) addStat(p, k, Math.floor(s[k]));
+    for (const k of ['pops', 'cashEarned', 'behemoths', 'bosses', 'abyssKills', 'abilitiesUsed', 'towersPlaced', 'upgrades', 'tier5', 'fusions', 'goldens', 'shinies', 'ducks', 'waves', 'perfectWaves', 'siegeBuilt', 'sacrifices', 'paragons', 'summons']) if (s[k]) addStat(p, k, Math.floor(s[k]));
     if (s.bestStreak) maxStat(p, 'bestStreak', s.bestStreak);
     for (const r in s.res) if (s.res[r]) { p.resources[r] = (p.resources[r] || 0) + s.res[r]; if (r === 'gel') addStat(p, 'gel', s.res[r]); }
     for (const id in s.mastery) p.mastery[id] = (p.mastery[id] || 0) + s.mastery[id];

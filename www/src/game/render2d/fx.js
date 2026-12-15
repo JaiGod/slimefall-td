@@ -136,7 +136,8 @@ export class Fx2D {
         case K.RING: { const r = q.size + (q.grow - q.size) * (1 - t * t); g.globalAlpha = q.a * t; g.strokeStyle = q.col; g.lineWidth = q.w * (0.4 + t); g.beginPath(); g.arc(q.x, q.y, Math.max(0.5, r), 0, TAU); g.stroke(); break; }
         case K.BEAM: {                       // vertical shaft of light (sacrifice): painted gold with a white heart
           const h = q.grow, w = q.size * (0.6 + 0.4 * t); g.globalAlpha = q.a * Math.min(1, t * 2.5) * 0.85;
-          const gr = g.createLinearGradient(q.x, q.y - h, q.x, q.y); gr.addColorStop(0, 'rgba(255,200,90,0)'); gr.addColorStop(0.55, 'rgba(255,196,80,.8)'); gr.addColorStop(1, '#fff6d8');
+          const aq = q.col === '#3dffd2', gr = g.createLinearGradient(q.x, q.y - h, q.x, q.y);       // (the Watcher's rift is the one aquamarine shaft)
+          gr.addColorStop(0, aq ? 'rgba(61,255,210,0)' : 'rgba(255,200,90,0)'); gr.addColorStop(0.55, aq ? 'rgba(61,255,210,.8)' : 'rgba(255,196,80,.8)'); gr.addColorStop(1, aq ? '#e6fff8' : '#fff6d8');
           g.fillStyle = gr; g.fillRect(q.x - w / 2, q.y - h, w, h); g.fillStyle = 'rgba(255,255,240,.8)'; g.fillRect(q.x - w * 0.15, q.y - h * 0.8, w * 0.3, h * 0.8); break;
         }
         case K.TEXT: { const age = q.max - q.life, pop = age < 0.12 ? 0.6 + age / 0.12 * 0.55 : 1.15 - Math.min(0.15, (age - 0.12)); g.globalAlpha = Math.min(1, t * 2.2); const w = q.img.width / 2 * pop * q.size / q.size, h = q.img.height / 2 * pop; g.drawImage(q.img, q.x - w / 2, q.y - h / 2, w, h); break; }
@@ -227,6 +228,41 @@ const EV = {
       q.cx = (q.sx + q.tx) / 2 + rr(-30, 30); q.cy = Math.min(q.sy, q.ty) - rr(50, 110);
     }
     f.timers.push({ t: 1.25, ev: { type: 'templeflare', x: e.tx ?? e.x, y: e.ty ?? e.y, v } });
+  },
+  /** The rift opens where the Watcher appears: a slit of gaze-light, light drawn in, a ring over the ground. */
+  summon(f, e) {
+    const r = Math.max(12, Math.min(34, (e.r || 70) * 0.4)), y = e.y - (e.alt || 70) * 0.45;
+    const b = f.add(K.BEAM, e.x, y + r * 1.6, 0.7, r * 0.5, '#3dffd2'); b.grow = r * 3.2; b.a = 0.9;
+    f.glow(e.x, y, r * 2.4, '#3dffd2', 0.7, 0.9); f.glow(e.x, y, r, '#e6fff8', 0.4, 1);
+    f.ring(e.x, e.y, 4, r * 2.4, '#3dffd2', 0.6, 4); f.ring(e.x, y, r * 2.2, r * 0.4, '#1fb89a', 0.5, 3);
+    for (let i = 0; i < 18; i++) {                         // light drawn into the rift
+      const a = rnd() * TAU, d = r * rr(1.8, 2.8), q = f.add(K.MOTE, e.x, y, rr(0.35, 0.6), rr(2, 3.5), i % 2 ? '#3dffd2' : '#e6fff8'); q.img = glowSprite(q.col);
+      q.sx = e.x + Math.cos(a) * d; q.sy = y + Math.sin(a) * d; q.tx = e.x; q.ty = y; q.cx = (q.sx + q.tx) / 2 + Math.sin(a) * r; q.cy = (q.sy + q.ty) / 2 - Math.cos(a) * r;
+    }
+  },
+  /** The Watcher folds back into the rift. */
+  unsummon(f, e) {
+    const r = Math.max(12, Math.min(34, (e.r || 70) * 0.4)), y = e.y - (e.alt || 70) * 0.45;
+    f.ring(e.x, y, r * 2.4, r * 0.2, '#3dffd2', 0.35, 3); f.glow(e.x, y, r * 1.6, '#3dffd2', 0.45, 0.9);
+    f.burst(K.SPARK, e.x, y, 12, r * 5, '#e6fff8', 0.35, 1.6, { drag: 2 });
+  },
+  /** A tower ascends to its Paragon form: the light gathers (the sacrifices' gold is already streaming in), then a column of light and a shockwave. */
+  paragon(f, e) {
+    const d = Math.min(1, (e.degree || 30) / 100), emp = !!e.empower;
+    f.ring(e.x, e.y, 60, 22, '#ffd35a', 1.2, 3, 0.9); f.glow(e.x, e.y - 10, 40, '#ffc94a', 1.2, 0.6);
+    f.timers.push({ t: 1.3, ev: { type: 'paragonburst', x: e.x, y: e.y, d, emp, color: e.color } });
+  },
+  paragonburst(f, e) {
+    const k = e.emp ? 0.6 : 1, b = f.add(K.BEAM, e.x, e.y, 1.4, (30 + 14 * e.d) * k, 'rgba(255,211,90,.9)'); b.grow = 260 * k;
+    f.glow(e.x, e.y - 20, 90 * k, '#ffc94a', 0.9, 1); f.glow(e.x, e.y - 20, 36 * k, '#fff6dc', 0.5, 1);
+    f.ring(e.x, e.y, 12, 200 * k, '#ffd35a', 0.8, 6); f.ring(e.x, e.y, 8, 140 * k, '#fff6dc', 0.6, 3); f.ring(e.x, e.y, 6, 90 * k, e.color || '#ffd35a', 0.7, 3);
+    f.burst(K.EMBER, e.x, e.y - 16, Math.round(34 * k), 220, '#ffe9a6', 1.1, 3.5, { up: 120, drag: 1.4 });
+    f.burst(K.SPARK, e.x, e.y - 10, Math.round(20 * k), 320, '#fff6dc', 0.5, 1.8, { drag: 2 });
+  },
+  /** A Paragon's signature fires: a gold glyph flash at the tower and a lash of light to its target point. */
+  paragonsig(f, e) {
+    f.ring(e.x, e.y, 10, 46, '#ffd35a', 0.45, 3); f.glow(e.x, e.y - 18, 30, '#ffc94a', 0.3, 0.9);
+    if (typeof e.tx === 'number') { f.ring(e.tx, e.ty, 6, Math.max(26, (e.r || 60) * 0.7), '#ffd35a', 0.5, 3); f.glow(e.tx, e.ty, 30, '#ffe9a6', 0.35, 0.8); }
   },
   templeflare(f, e) {
     f.glow(e.x, e.y - 18, 70 * e.v, '#ff9020', 0.8, 0.95); f.glow(e.x, e.y - 18, 30 * e.v, '#ffe4b0', 0.5, 1);

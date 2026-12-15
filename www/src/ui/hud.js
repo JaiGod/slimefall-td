@@ -7,6 +7,8 @@
  * calls dispose), so the 3D and Classic 2D renderers are interchangeable — even mid-game.
  */
 import { h, $, clear, toast, bar, modal, countUp } from './dom.js';
+import { addStat, maxStat } from '../save.js';
+import { PARAGON } from '../data/paragons.js';
 import { W, H, TARGET_MODES } from '../config.js';
 import { TOWERS, TOWER_MAP, CATEGORIES } from '../data/towers.js';
 import { HERO_MAP } from '../data/heroes.js';
@@ -27,12 +29,13 @@ const ICON = {
   pause: SVG('M6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm8 0h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z'),
   auto: SVG('M12 4a8 8 0 0 1 7.75 6h-2.1A6 6 0 0 0 7.3 8.3L9.5 10.5H4V5l1.87 1.87A8 8 0 0 1 12 4zm0 16a8 8 0 0 1-7.75-6h2.1a6 6 0 0 0 10.35 1.7L14.5 13.5H20V19l-1.87-1.87A8 8 0 0 1 12 20z'),
 };
-const ico = (name) => h('span.ico', { html: ICON[name] });
+const ico = (name) => h('span.ico', { trustedHtml: ICON[name] });
 
 export class Hud {
   constructor(app, game, renderer) {
     this.app = app; this.game = game; this.r = renderer; this.profile = app.profile;
-    this.ui = { placing: null, ghost: null, selected: null, offering: null }; // offering: Sun Temple altar choice (docs/handoff/v21-balance.md)
+    // offering: Sun Temple altar choice (docs/handoff/v21-balance.md); ascension: Paragon sacrifice choice (docs/handoff/v22-gameplay.md)
+    this.ui = { placing: null, ghost: null, selected: null, offering: null, ascension: null };
     this.cat = CATEGORIES[0].id; this.uiT = 0; this.typed = '';
     this.track = new WeakMap();           // tower → { s: [time, dmg, …] ring over ~3 s, dps, wave0 }
     this.panel = new TowerPanel(this);
@@ -51,7 +54,7 @@ export class Hud {
     E.speed = h('button.tb.speed', { onclick: () => this.cycleSpeed(), title: 'Game speed (F)', 'aria-label': 'Game speed' }, '1×');
     E.play = h('button#btn-play.tb.play', { onclick: () => this.play(), title: 'Start wave (Space)', 'aria-label': 'Start wave' }, ico('play'));
     E.menu = h('button.tb', { onclick: () => this.pauseMenu(), title: 'Pause and settings (Esc)', 'aria-label': 'Pause' }, ico('pause'));
-    E.coop = g.cfg.coop ? h('button.tb.coop', { onclick: () => { g.activePlayer ^= 1; this.refreshShop(); } }, 'P1') : null;
+    E.coop = g.cfg.coop && !g.cfg.online ? h('button.tb.coop', { onclick: () => { g.activePlayer ^= 1; this.refreshShop(); } }, 'P1') : null;
     const top = h('div#topbar', h('div.tb-left', E.lives, E.cash, E.coop, E.wave, E.streak, E.weather), h('div.tb-right', E.auto, E.speed, E.play, E.menu));
 
     this.canvas = h('canvas#field');
@@ -180,20 +183,51 @@ export class Hud {
     const sel = h('select', Object.keys(ENEMIES).map((k) => h('option', { value: k }, ENEMIES[k].name)));
     const cnt = h('input', { type: 'number', value: 10, min: 1, max: 200 });
     const phase = h('input', { type: 'checkbox' }), regen = h('input', { type: 'checkbox' }), fort = h('input', { type: 'checkbox' });
-    const spawn = () => { const n = Math.min(200, +cnt.value || 1); for (let i = 0; i < n; i++) g.queue.unshift({ t: g.spawnT + i * 0.15, type: sel.value, flags: { phase: phase.checked, regen: regen.checked, fortified: fort.checked, bossWave: g.wave || 20 }, pi: i % g.paths.length }); g.queue.sort((a, b) => b.t - a.t); g.waveActive = true; };
+    const spawn = () => g.cmd('spawn', { type: sel.value, n: Math.min(200, +cnt.value || 1), flags: { phase: phase.checked, regen: regen.checked, fortified: fort.checked } });
     const waveIn = h('input', { type: 'number', value: g.wave + 1, min: 1, max: 500 });
     return h('div.sandbox',
       h('div.shop-head', 'Sandbox tools'), h('label', 'Slime', sel), h('label', 'Count', cnt),
       h('div.row', h('label.ck', phase, ' Phase'), h('label.ck', regen, ' Regen'), h('label.ck', fort, ' Fortified')),
       h('button.btn', { onclick: spawn }, 'Spawn'),
-      h('label', 'Jump to wave', waveIn), h('button.btn', { onclick: () => { g.wave = Math.max(0, (+waveIn.value || 1) - 1); toast(`Next wave: ${g.wave + 1}`); } }, 'Set wave'),
-      h('button.btn', { onclick: () => { g.enemies.forEach((e) => (e.dead = true)); g.queue = []; } }, 'Clear slimes'),
-      h('button.btn', { onclick: () => { g.towers.forEach((t) => Object.keys(t.abilityCds).forEach((k) => (t.abilityCds[k] = 0))); } }, 'Reset cooldowns'));
+      h('label', 'Jump to wave', waveIn), h('button.btn', { onclick: () => { if (g.cmd('setWave', { wave: +waveIn.value || 1 })) toast(`Next wave: ${(+waveIn.value || 1)}`); } }, 'Set wave'),
+      h('button.btn', { onclick: () => g.cmd('clear') }, 'Clear slimes'),
+      h('button.btn', { onclick: () => g.cmd('cooldowns') }, 'Reset cooldowns'));
   }
 
   // ───────────── selected tower ─────────────
-  select(t) { if (this.ui.offering && this.ui.offering.temple !== t) this.ui.offering = null; this.ui.selected = t; this.ui.placing = null; this.ui.ghost = null; this.fieldWrap.classList.remove('placing'); this.refreshShop(); }
-  deselect() { this.ui.selected = null; this.ui.offering = null; this.refreshShop(); }
+  select(t) { if (this.ui.offering && this.ui.offering.temple !== t) this.ui.offering = null; if (this.ui.ascension && this.ui.ascension.tower !== t) this.ui.ascension = null; this.ui.selected = t; this.ui.placing = null; this.ui.ghost = null; this.fieldWrap.classList.remove('placing'); this.refreshShop(); }
+  deselect() { this.ui.selected = null; this.ui.offering = null; this.ui.ascension = null; this.refreshShop(); }
+
+  // ───────────── Paragon ascension ─────────────
+  /** Open the ascension choice: renderers highlight `ui.ascension.candidates` / `.chosen` on the field (no radius: any spot on the map). */
+  startAscension(t) {
+    const g = this.game; if (!g.hasParagon(t)) return;
+    const candidates = g.paragonCandidates(t);
+    // pre-tick the cheapest towers that meet the minimum, so one tap is enough for the common case
+    const chosen = t.paragon ? [] : candidates.slice().sort((a, b) => (a.spent || 0) - (b.spent || 0)).slice(0, PARAGON.minVictims);
+    this.ui.ascension = { tower: t, candidates, chosen, degree: 0 };
+    this.ui.offering = null; this.ui.placing = null; this.ui.ghost = null; this.markPlacing?.();
+    this.syncAscension(); this.refreshShop();
+    this.el.body.querySelector('.paragon-box')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  toggleAscension(v) {
+    const as = this.ui.ascension; if (!as || !as.candidates.includes(v)) return false;
+    const i = as.chosen.indexOf(v); if (i >= 0) as.chosen.splice(i, 1); else as.chosen.push(v);
+    this.syncAscension(); audio.sfx('click'); this.refreshShop(); return true;
+  }
+  endAscension() { this.ui.ascension = null; this.refreshShop(); }
+  syncAscension() {
+    const as = this.ui.ascension, g = this.game; if (!as) return;
+    if (!g.towers.includes(as.tower) || this.ui.selected !== as.tower) { this.ui.ascension = null; return; }
+    as.candidates = g.paragonCandidates(as.tower);
+    as.chosen = as.chosen.filter((v) => as.candidates.includes(v));
+    as.degree = g.paragonPreview(as.tower, as.chosen).degree;
+  }
+  /** Lifetime records for the achievements (the sim never touches the profile; sandbox games do not count). */
+  recordParagon(t) {
+    if (this.game.sandbox) return;
+    const p = this.profile; addStat(p, 'paragonsMade'); maxStat(p, 'paragonBest', t.paragon); this.app.save();
+  }
 
   // ───────────── Sun Temple offering ─────────────
   /** Open the altar's offering choice: renderers highlight `ui.offering.candidates` / `.chosen` on the field. */
@@ -242,7 +276,7 @@ export class Hud {
     const P = this.profile.powers, box = clear(this.el.powers);
     for (const id in POWERS) {
       if (!P[id]) continue;
-      box.append(h('button.power', { title: `${POWERS[id].name}: ${POWERS[id].desc}`, 'aria-label': `${POWERS[id].name}, ${P[id]} left`, onclick: () => { if (P[id] > 0 && this.game.usePower(id)) { P[id]--; this.app.save(); audio.sfx('ability'); this.refreshPowers(); } } }, POWERS[id].emoji, h('small', P[id])));
+      box.append(h('button.power', { title: `${POWERS[id].name}: ${POWERS[id].desc}`, 'aria-label': `${POWERS[id].name}, ${P[id]} left`, onclick: () => { if (P[id] > 0 && this.game.cmd('power', { id, player: this.game.activePlayer })) { P[id]--; this.app.save(); audio.sfx('ability'); this.refreshPowers(); } } }, POWERS[id].emoji, h('small', P[id])));
     }
   }
   /**
@@ -269,26 +303,26 @@ export class Hud {
     }
   }
   /** Fire the first ready ability of a group. */
-  fireAbility(gr) { for (const x of gr) if (x.t.abilityCds[x.a.name] <= 0 && this.game.towers.includes(x.t)) { this.game.useAbility(x.t, x.a); return true; } return false; }
+  fireAbility(gr) { for (const x of gr) if (x.t.abilityCds[x.a.name] <= 0 && this.game.towers.includes(x.t)) { this.game.cmd('ability', { tower: x.t.id, name: x.a.name }); return true; } return false; }
 
   // ───────────── controls ─────────────
   play() {
     const g = this.game; audio.unlock();
     if (g.over) return;
-    if (!g.waveActive) { g.startWave(); return; }
+    if (!g.waveActive) { g.cmd('wave'); return; }
     // already active: start the next wave early ("send next"); the wave being left is paid out first
-    g.sendNext();
+    g.cmd('next');
   }
-  cycleSpeed() { const max = this.game.sandbox ? 5 : 3; this.game.speed = this.game.speed >= max ? 1 : this.game.speed + 1; }
-  toggleAuto() { this.game.autoStart = !this.game.autoStart; this.profile.settings.autoStart = this.game.autoStart; this.app.save(); this.el.auto.classList.toggle('on', this.game.autoStart); if (this.game.autoStart && !this.game.waveActive) this.play(); }
+  cycleSpeed() { const g = this.game, max = g.sandbox ? 5 : 3; g.cmd('speed', { v: g.speed >= max ? 1 : g.speed + 1 }); }
+  toggleAuto() { const on = !this.game.autoStart; this.game.cmd('auto', { on }); this.profile.settings.autoStart = on; this.app.save(); this.el.auto.classList.toggle('on', on); }
 
   pauseMenu() {
-    const g = this.game; g.paused = true;
+    const g = this.game; g.cmd('pause', { v: true });
     modal('Paused', h('div.pause',
       h('p.muted', `${g.map.name}, ${g.diff.name}, wave ${g.wave}`),
       settingsBody(this.app, { ingame: true })),
     [{ label: 'Quit to menu', cls: 'danger', onclick: () => this.app.quitGame() }, { label: 'Restart', onclick: () => this.app.restart() }, { label: 'Resume', cls: 'primary' }],
-    { onClose: () => { g.paused = false; } });
+    { onClose: () => { g.cmd('pause', { v: false }); } });
   }
 
   startPlace(id, e) {
@@ -313,11 +347,10 @@ export class Hud {
 
   tryPlace(x, y) {
     const id = this.ui.placing, g = this.game;
-    const t = id.startsWith('hero:') ? g.placeHero(id.slice(5), x, y) : g.placeTower(id, x, y);
+    // lifetime statistics (builds per type, siege towers) are counted by the 'place' command itself
+    const t = id.startsWith('hero:') ? g.cmd('hero', { id: id.slice(5), x, y, player: g.activePlayer }) : g.cmd('place', { id, x, y, player: g.activePlayer });
     if (t) {
       audio.sfx('place');
-      // lifetime statistics: builds per tower type, siege towers for the achievements
-      if (!t.hero) { const s = g.session; (s.built ||= {})[t.def.id] = (s.built[t.def.id] || 0) + 1; if (t.def.cat === 'siege') s.siegeBuilt = (s.siegeBuilt || 0) + 1; }
       if (!this.keepPlacing || t.hero) { this.ui.placing = null; this.ui.ghost = null; }
       if (t.hero) this.refreshShop(); else { this.markPlacing(); this.updateAfford(); }
       return true;
@@ -338,23 +371,24 @@ export class Hud {
       if (this.ui.placing && p.inside) { this.keepPlacing = e.shiftKey; this.tryPlace(p.x, p.y); return; }
       if (!p.inside || e.target !== this.canvas) return;
       const t = this.r.pickTower(e.clientX, e.clientY);
-      // while the altar is open, tapping towers ticks them for the offering instead of selecting them
+      // while the altar (or a Paragon ascension) is open, tapping towers ticks them instead of selecting them
       if (this.ui.offering) { if (t && t !== this.ui.offering.temple) this.toggleOffering(t); return; }
+      if (this.ui.ascension) { if (t && t !== this.ui.ascension.tower) this.toggleAscension(t); return; }
       if (t) { audio.sfx('click'); this.select(t); } else if (this.ui.selected) this.deselect();
     };
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     this.onKey = (e) => {
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || $('.modal-wrap')) return;
-      const k = e.key, t = this.ui.selected, g = this.game;
+      const k = e.key || '', t = this.ui.selected, g = this.game;   // Chrome's autofill fires keydown events without a key
       // easter egg: type "quack"
       this.typed = (this.typed + k.toLowerCase()).slice(-5);
-      if (this.typed === 'quack' && g.waveActive) { g.spawnEnemy('duck', 0, 0, {}); toast('🦆 Quack!'); audio.sfx('quack'); }
+      if (this.typed === 'quack' && g.waveActive && g.cmd('duck')) { toast('🦆 Quack!'); audio.sfx('quack'); }
       if (k === ' ') { e.preventDefault(); this.play(); }
-      else if (k === 'Escape') { if (this.ui.offering) this.endOffering(); else if (this.ui.placing) this.cancelPlace(); else if (t) this.deselect(); else this.pauseMenu(); }
+      else if (k === 'Escape') { if (this.ui.offering) this.endOffering(); else if (this.ui.ascension) this.endAscension(); else if (this.ui.placing) this.cancelPlace(); else if (t) this.deselect(); else this.pauseMenu(); }
       else if (k === 'f' || k === 'F') this.cycleSpeed();
-      else if (t && ['1', '2', '3'].includes(k) && !t.hero) { if (g.upgrade(t, +k - 1)) { audio.sfx('upgrade'); this.refreshShop(); } }
-      else if (t && k === 'Tab') { e.preventDefault(); t.target = (t.target + 1) % TARGET_MODES.length; this.refreshShop(); }
+      else if (t && ['1', '2', '3'].includes(k) && !t.hero) { if (g.cmd('upgrade', { tower: t.id, path: +k - 1, player: g.activePlayer })) { audio.sfx('upgrade'); this.refreshShop(); } }
+      else if (t && k === 'Tab') { e.preventDefault(); g.cmd('target', { tower: t.id, mode: (t.target + 1) % TARGET_MODES.length }); this.refreshShop(); }
       else if (t && (k === 'Delete' || k === 'Backspace')) this.panel.sell(t);
       else if (!t && /^[1-9]$/.test(k)) { const list = TOWERS.filter((x) => x.cat === this.cat); if (list[+k - 1] && !g.isBanned(list[+k - 1].id)) this.startPlace(list[+k - 1].id); }
     };
@@ -387,7 +421,9 @@ export class Hud {
     this.trackDamage();
     this.refreshAbilities();
     this.waves.tick();
-    this.syncOffering();
+    this.syncOffering(); this.syncAscension();
+    // a Paragon's degree also rises with the XP it earns: keep the best degree in the records
+    if (!g.sandbox) for (const p of g.towers) if (p.paragon > (this.profile.stats.paragonBest || 0)) { maxStat(this.profile, 'paragonBest', p.paragon); }
     const t = this.ui.selected;
     if (t) { if (!g.towers.includes(t)) this.deselect(); else if (this.panel.refs?.sig !== this.panel.sig(t)) this.refreshShop(); else this.panel.tick(); }
     this.updateAfford();

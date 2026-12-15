@@ -136,6 +136,8 @@
     linear-gradient(180deg, rgba(6, 12, 9, .7) 0, rgba(6, 12, 9, 0) 5em),
     linear-gradient(0deg, rgba(6, 12, 9, .9) 0, rgba(6, 12, 9, 0) 8em); }
 }
+/* touch on short screens: the 40 px above (more specific than the shared coarse rule) left Daily reward and ⚙️ under 44 px */
+@media (max-height: 520px) and (pointer: coarse) { .tt-top .btn { min-height: var(--tap); } }
 /* small landscape phones: no room for the season notice or the mode glyphs, and the dock becomes a swipeable rail */
 @media (max-height: 520px) and (max-width: 760px) {
   .tt-season { display: none; }

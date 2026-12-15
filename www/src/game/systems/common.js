@@ -11,8 +11,9 @@ export const nextId = () => NEXT_ID++;
 export const CELL = 80;
 export const COLS = Math.ceil(W / CELL) + 2;
 export const ROWS = Math.ceil(H / CELL) + 2;
-export const RELIC_MAP = Object.fromEntries(RELICS.map((r) => [r.id, r]));
-export const FUSION_MAP = Object.fromEntries(FUSIONS.map((f) => [f.id, f]));
+// lookups that take ids from saves or peers have no prototype (security S3): FUSION_MAP['constructor'] is undefined
+export const RELIC_MAP = Object.assign(Object.create(null), Object.fromEntries(RELICS.map((r) => [r.id, r])));
+export const FUSION_MAP = Object.assign(Object.create(null), Object.fromEntries(FUSIONS.map((f) => [f.id, f])));
 export const FUSION_PATH = { name: 'Ascension', ups: [
   { name: 'Resonance', cost: 3000, mods: { dmgX: 1.5, rangeX: 1.1 }, desc: '+50% damage, +10% range' },
   { name: 'Harmonic Core', cost: 9000, mods: { dmgX: 1.6, rateX: 0.8 }, desc: '+60% damage, faster attacks' },

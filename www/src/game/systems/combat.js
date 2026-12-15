@@ -5,6 +5,7 @@
  */
 import { VET_STARS, FX_CAP, HIT_SAMPLE, DOT_SAMPLE, DOT_REPORT, HEAVY_HIT, PULL_RESIST, SHAKE } from '../../config.js';
 import { ENEMIES, REGEN_RANK } from '../../data/enemies.js';
+import { PARAGON } from '../../data/paragons.js';
 
 /** What a boss bursts into before its own (behemoth) children are fair: by wave (pop). */
 const BOSS_KIDS = { early: ['prism', 'prism', 'prism'], mid: ['crystal', 'crystal', 'crystal', 'crystal'] };
@@ -66,6 +67,8 @@ export class CombatSystem {
     if (e.half) d *= 0.5;
     d = this.absorb(e, d, s, t); // enemy shields (EnemyManager)
     if (d <= 0) return true;
+    // Bulwark (`hitCap`): no single hit removes more than this share of its health — huge one-shots are wasted on it
+    const cap = e.def.hitCap; if (cap && d > e.maxHp * cap) { d = e.maxHp * cap; e.capT = 0.25; }
     this.damage(e, d, t, s.dtype, crit);
     return true;
   }
@@ -77,7 +80,8 @@ export class CombatSystem {
   damage(e, d, t, dtype, flags = 0) {
     if (e.dead) return;
     // credit the tower with the HP actually removed: overkill is not damage (any overflow is credited when it lands on the child layer)
-    if (t) t.dmgDone += d < e.hp ? d : e.hp;
+    const removed = d < e.hp ? d : e.hp;
+    if (t) { t.dmgDone += removed; if (e.big && removed > 0) this.awardXp(t, (removed / e.maxHp) * 100 * PARAGON.xpBig); }
     e.hp -= d; e.regenT = 0; e.lastHit = this.time; e.hitT = 0.12;
     const kill = e.hp <= 1e-6;
     this.reportHit(e, d, dtype, flags, kill);
@@ -120,7 +124,7 @@ export class CombatSystem {
     this.gain(cash); s.pops++;
     if (def.secret) { s.ducks++; this.hooks.sfx?.('quack'); }
     if (t) {
-      t.pops++; s.mastery[t.def.id] = (s.mastery[t.def.id] || 0) + 1;
+      t.pops++; this.awardXp(t, PARAGON.xpPop); s.mastery[t.def.id] = (s.mastery[t.def.id] || 0) + 1;
       if (t.stars < VET_STARS.length && t.pops >= VET_STARS[t.stars]) { t.stars++; this.refreshTower(t); this.particles.text(t.x, t.y - 26, '★'.repeat(t.stars), '#ffd54f', 16); }
       if (t.hero) this.heroXp(t, 1);
       if (t.base.gemChance && this.rng() < t.base.gemChance) { s.gems++; this.particles.text(e.x, e.y, '💎', '#fff', 16); }

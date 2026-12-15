@@ -24,6 +24,7 @@ import { slimeBody, minionBody, blobShadow, SLIME_RS } from './render2d/slimes.j
 import { Towers2D } from './render2d/towers.js';
 import { Carriers2D } from './render2d/carriers.js';
 import { Fx2D, glowSprite } from './render2d/fx.js';
+import { Summons2D } from './render2d/summons.js';
 
 const spriteCache = new Map();
 function sprite(key, w, h, draw) {
@@ -68,7 +69,7 @@ export class Renderer {
     this.theme = THEMES[game.map.theme]; this.env = envOf(game.map.theme);
     this.weatherParts = Array.from({ length: 120 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() }));
     this.t = 0; this.frame = 0;
-    this.towers = new Towers2D(this); this.carriers = new Carriers2D(this); this.fx = new Fx2D(this);
+    this.towers = new Towers2D(this); this.carriers = new Carriers2D(this); this.fx = new Fx2D(this); this.summons = new Summons2D(this);
     this.order = []; this.m = { x: 0, y: 0 };
     this.bg = null; this.bgS = 0; this.bgDirty = true; this.bgAt = -1;
     this.pieces = setPieces(game, this.env).pieces;
@@ -132,6 +133,7 @@ export class Renderer {
     x.save();
     if (g.shake > 0 && this.profile.settings.shake) x.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
     x.imageSmoothingEnabled = true;
+    const bt = x.getTransform(); this.bt = bt;           // the field's transform (scale, DPI, shake): slimes are drawn by composing onto it (no save/restore per slime)
     x.drawImage(this.bg, 0, 0, W, H);
     for (const ev of g.fx) this.fx.dispatch(ev);
     this.fx.budget.num = 0;
@@ -142,11 +144,21 @@ export class Renderer {
     this.fx.drawDecals(x);
     this.meteorMarks();
     this.carriers.drawGround(x, this.t);
+    this.summons.drawGround(x);
 
     // range of the selected tower / of the tower being placed
     if (ui.selected) { this.marker(ui.selected.x, ui.selected.y, ui.selected.eff.range, '#ffffff', 0.1); this.selRing(ui.selected); }
     if (ui.ghost) this.marker(ui.ghost.x, ui.ghost.y, ui.ghost.range, ui.ghost.ok ? '#86efac' : '#f87171', 0.12);
-    const off = ui.offering;
+    const off = ui.offering, asc = ui.ascension;
+    if (asc?.tower) {    // Paragon ascension: every tower that may be sacrificed in gold, the ticked ones pulsing fire-red and tied to the tower by a thread of light
+      for (const c of asc.candidates || []) {
+        const chosen = asc.chosen?.includes(c), r = TOWER_R * (chosen ? 1.45 + 0.12 * Math.sin(this.t * 7) : 1.4);
+        if (chosen) { x.save(); x.setLineDash([6, 6]); x.lineDashOffset = -this.t * 20; x.strokeStyle = 'rgba(255,211,90,.75)'; x.lineWidth = 2; x.beginPath(); x.moveTo(c.x, c.y); x.lineTo(asc.tower.x, asc.tower.y); x.stroke(); x.restore(); }
+        x.strokeStyle = 'rgba(11,13,20,.5)'; x.lineWidth = 4.5; x.beginPath(); x.arc(c.x, c.y, r, 0, TAU); x.stroke();
+        x.strokeStyle = chosen ? '#ff3d2e' : '#ffd166'; x.lineWidth = chosen ? 3 : 2.2; x.stroke();
+      }
+      x.strokeStyle = '#ffd35a'; x.lineWidth = 3; x.beginPath(); x.arc(asc.tower.x, asc.tower.y, TOWER_R * (1.6 + 0.1 * Math.sin(this.t * 4)), 0, TAU); x.stroke();
+    }
     if (off?.temple) {   // Sun Temple offering: altar reach, eligible towers in gold, ticked ones pulsing fire-red
       x.save(); x.setLineDash([10, 7]); x.lineDashOffset = -this.t * 14;
       x.strokeStyle = 'rgba(11,13,20,.5)'; x.lineWidth = 4.5; x.beginPath(); x.arc(off.temple.x, off.temple.y, off.r, 0, TAU); x.stroke();
@@ -168,6 +180,7 @@ export class Renderer {
     for (const o of ord) { if (o.tiers) this.towers.draw(x, o, ui.selected === o); else if (o.type !== undefined) this.drawEnemy(o); else this.drawMinion(o); }
     this.towers.drawDissolves(x);
     for (const e of g.enemies) if (e.fly) this.drawEnemy(e);
+    this.summons.draw(x, this.t, dt);
 
     // projectiles (+ cosmetic trails from the shop), shells, beams
     const trail = TRAIL_FX[this.profile.trail];
@@ -253,13 +266,17 @@ export class Renderer {
     const sh = blobShadow(), sw = r * (e.fly ? 1.5 : 2.1), shh = sw * 0.62;
     x.globalAlpha = e.fly ? 0.55 : 0.85; x.drawImage(sh, e.x - sw / 2 + (e.fly ? lift * 0.35 : 2), e.y + r * 0.55 - shh / 2 + (e.fly ? r * 0.2 : 0), sw, shh); x.globalAlpha = 1;
     if (e.slowF > 0 && e.stunT <= 0 && !e.fly) { x.fillStyle = 'rgba(214,150,30,.45)'; x.beginPath(); x.ellipse(e.x, e.y + r * 0.6, r * 1.05, r * 0.42, 0, 0, TAU); x.fill(); }
-    const cy = e.y + jumpY - lift;
-    x.save(); x.translate(e.x, cy);
+    const cy = e.y + jumpY - lift, bt = this.bt, sx = flip * (1 + wob), sy = 1 - wob;
+    if (bt) x.setTransform(bt.a * sx, 0, 0, bt.d * sy, bt.e + bt.a * e.x, bt.f + bt.d * cy); else { x.save(); x.translate(e.x, cy); x.scale(sx, sy); }
     if (e.phase) x.globalAlpha = 0.45;
-    x.scale(flip * (1 + wob), 1 - wob);
     x.drawImage(spr.c, -spr.ox, -spr.oy, spr.c.width / SLIME_RS, spr.c.height / SLIME_RS);
     if (e.hitT > 0) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = Math.min(0.7, e.hitT * 6); x.drawImage(spr.c, -spr.ox, -spr.oy, spr.c.width / SLIME_RS, spr.c.height / SLIME_RS); x.globalCompositeOperation = 'source-over'; }
-    x.restore(); x.globalAlpha = 1;
+    if (bt) x.setTransform(bt); else x.restore(); x.globalAlpha = 1;
+    if (e.draining > 0 && e.drainTo) {     // Hollowmaw drinking a summon's or minion's strength: a dark, crawling tether
+      const to = e.drainTo, ty = to.y - (to.alt || 0) * 0.45; x.save(); x.setLineDash([4, 5]); x.lineDashOffset = this.t * 30;
+      x.strokeStyle = 'rgba(138,61,255,.85)'; x.lineWidth = 2.2; x.beginPath(); x.moveTo(e.x, cy); x.lineTo(to.x, ty); x.stroke(); x.restore();
+    }
+    if (e.capT > 0) { x.strokeStyle = `rgba(255,255,255,${(e.capT / 0.25).toFixed(2)})`; x.lineWidth = 2.5; x.beginPath(); x.arc(e.x, cy, r + 3 + (1 - e.capT / 0.25) * 8, 0, TAU); x.stroke(); }   // Bulwark: a capped hit ripples off its ward
     // what changes every frame
     if (e.shield > 0 || e.shieldBreakT > 0) this.shield(e.x, cy, r, e.shield / Math.max(1, e.shieldMax));
     if (e.type === 'blink') { x.strokeStyle = '#f2a6ff'; x.lineWidth = 1.6; x.globalAlpha = 0.8; x.beginPath(); x.ellipse(e.x, cy - r * 0.1, r * 1.25, r * 0.4, this.t * 2.5, 0, TAU); x.stroke(); x.globalAlpha = 1; }

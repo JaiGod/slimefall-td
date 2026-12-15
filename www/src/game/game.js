@@ -16,11 +16,14 @@
  *   AbilitySystem   abilities and powers                     systems/abilities.js
  *   WeatherSystem   weather                                  systems/world.js
  *   CheckpointSystem mid-game save/restore                   systems/checkpoint.js
- *   SunTempleSystem  Sun God Temple attacks + altar offerings systems/temple.js
+ *   SunTempleSystem  Sun God Temple attacks + altar offerings, Crimson Sanctum   systems/temple.js
+ *   ParagonSystem   Paragon ascension, XP points, signatures systems/paragon.js
+ *   SummonSystem    Watcher Spire and the Watcher            systems/summons.js
+ *   CommandSystem   game.cmd(type, args): every player action systems/commands.js
  */
 import { STEP, DIFFICULTIES } from '../config.js';
 import { MAP_MAP, TIER_INFO } from '../data/maps.js';
-import { RESEARCH, currentSeason } from '../data/meta.js';
+import { RESEARCH, SEASONS, currentSeason } from '../data/meta.js';
 import { Path } from './path.js';
 import { Particles } from './particles.js';
 import { layoutDecor } from './decor.js';
@@ -37,6 +40,9 @@ import { AbilitySystem } from './systems/abilities.js';
 import { WeatherSystem } from './systems/world.js';
 import { CheckpointSystem } from './systems/checkpoint.js';
 import { SunTempleSystem } from './systems/temple.js';
+import { ParagonSystem } from './systems/paragon.js';
+import { SummonSystem } from './systems/summons.js';
+import { CommandSystem } from './systems/commands.js';
 
 export class Game {
   /**
@@ -45,7 +51,7 @@ export class Game {
    * @param hooks { onEvent(type, data) }
    */
   constructor(cfg, profile, hooks = {}) {
-    this.cfg = cfg; this.profile = profile; this.hooks = hooks;
+    this.cfg = cfg; this.profile = profile; this.hooks = hooks; this._uid = 0;
     this.map = MAP_MAP[cfg.mapId];
     this.paths = this.map.paths.map((p) => new Path(p));
     this.diff = DIFFICULTIES[cfg.diff || 'normal'];
@@ -55,9 +61,11 @@ export class Game {
     this.seed = cfg.seed ?? hashStr(cfg.mapId + (cfg.diff || ''));
     this.rng = mulberry32(this.seed);
     this.G = computeGlobals(profile, cfg.relics || []);
-    this.season = currentSeason();
+    // online peers must agree on the season (it changes weather rolls and drops): the host sends it in cfg.season
+    this.season = cfg.season !== undefined ? (SEASONS.find((s) => s.id === cfg.season) || null) : currentSeason();
 
     this.enemies = []; this.towers = []; this.projectiles = []; this.shells = []; this.traps = []; this.minions = []; this.beams = []; this.rings = []; this.delayed = [];
+    this.summons = [];                // the Watcher (systems/summons.js; docs/handoff/v22-gameplay.md)
     this.particles = new Particles(); this.particles.setQuality(profile?.settings?.particles || 'high');
     this.grid = Array.from({ length: COLS * ROWS }, () => []);
 
@@ -78,10 +86,12 @@ export class Game {
     this.fx = [];                     // one-shot visual events for the renderer (see docs/ARCHITECTURE.md)
     this.blockers = [];               // scenery that blocks tower placement
     this.decor = layoutDecor(this);   // deterministic scenery layout (also fills blockers)
-    if (this.sandbox) { this.cash = 1e9; this.lives = 1e9; }
+    if (this.sandbox) { this.cash = 1e9; this.lives = 1e9; if (cfg.coop) this.cash2 = 1e9; } // a sandbox may be co-op (online friends: player 2 = cash2)
   }
 
-  freshSession() { return { pops: 0, cashEarned: 0, behemoths: 0, bosses: 0, abyssKills: 0, abilitiesUsed: 0, towersPlaced: 0, upgrades: 0, tier5: 0, fusions: 0, goldens: 0, shinies: 0, ducks: 0, waves: 0, gems: 0, xp: 0, perfectWaves: 0, bestStreak: 0, siegeBuilt: 0, built: {}, res: { gel: 0, crystal: 0, ember: 0, star: 0, candy: 0 }, mastery: {} }; }
+  freshSession() { return { pops: 0, cashEarned: 0, behemoths: 0, bosses: 0, abyssKills: 0, abilitiesUsed: 0, towersPlaced: 0, upgrades: 0, tier5: 0, fusions: 0, goldens: 0, shinies: 0, ducks: 0, waves: 0, gems: 0, xp: 0, perfectWaves: 0, bestStreak: 0, siegeBuilt: 0, paragons: 0, paragonBest: 0, summons: 0, built: {}, res: { gel: 0, crystal: 0, ember: 0, star: 0, candy: 0 }, mastery: {} }; }
+  /** Ids for towers, slimes and summons, counted per game so two machines replaying the same commands agree (lockstep). */
+  uid() { return ++this._uid; }
   emit(type, data) { this.hooks.onEvent?.(type, data); }
 
   // ═════════════════════════ MAIN LOOP ═════════════════════════
@@ -110,6 +120,7 @@ export class Game {
     this.updateShells(dt);
     this.updateTraps(dt);
     this.updateMinions(dt);
+    this.updateSummons(dt);
     this.updateDelayed(dt);
     this.updateWeather(dt);
     // cleanup
@@ -124,6 +135,6 @@ export class Game {
   }
 }
 
-mixin(Game, TowerManager, UpgradeManager, AttackSystem, EnemyManager, CombatSystem, WaveManager, EconomyManager, AbilitySystem, WeatherSystem, CheckpointSystem, SunTempleSystem);
+mixin(Game, TowerManager, UpgradeManager, AttackSystem, EnemyManager, CombatSystem, WaveManager, EconomyManager, AbilitySystem, WeatherSystem, CheckpointSystem, SunTempleSystem, ParagonSystem, SummonSystem, CommandSystem);
 
 export { FUSION_PATH, TIER_INFO, RESEARCH, applyMods, computeGlobals };

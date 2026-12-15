@@ -2,7 +2,7 @@
   "appId": "io.github.jaigod.slimefall",
   "appName": "Slimefall TD",
   "webDir": "www",
-  "server": { "androidScheme": "https" },
-  "android": { "backgroundColor": "#0f1a14" },
+  "server": { "androidScheme": "https", "cleartext": false },
+  "android": { "backgroundColor": "#0f1a14", "allowMixedContent": false, "webContentsDebuggingEnabled": false, "captureInput": false },
   "ios": { "backgroundColor": "#0f1a14", "contentInset": "never" }
 }

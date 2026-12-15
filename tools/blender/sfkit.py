@@ -4,7 +4,7 @@ sfkit.py — Slimefall model kit for Blender (bpy 4.2+/5.x, runs headless: `pyth
 Every tower/prop in the game is built by a Python script on top of this kit and exported as a
 GLB that the 3D renderer animates through custom properties (see docs/ASSETS.md):
 
-    lv_min / lv_max   part is visible only while lv_min <= level <= lv_max
+    lv_min / lv_max   part is visible only while lv_min <= level <= lv_max (1..6; 6 = the Paragon form)
     spin, spin_axis   continuous rotation, rad/s, about the part's local axis ('Z' = up, default)
     bob, bob_speed    vertical float (metres)
     recoil            kick-back distance (metres) along the turret's -X when the tower fires
@@ -52,6 +52,9 @@ PALETTE = {
     'glow_plasma':  ('#5fd7ff', 0.0, 0.3, 1.6), 'glow_arcane':  ('#c08bff', 0.0, 0.3, 1.6), 'glow_void':     ('#b14dff', 0.0, 0.3, 1.6),
     'glow_poison':  ('#9bff3d', 0.0, 0.3, 1.42), 'glow_holy':    ('#fff3c2', 0.0, 0.3, 1.58), 'glow_red':      ('#ff3b4e', 0.0, 0.3, 1.6),
     'void_black':   ('#05030a', 0.0, 0.6, 0),
+    # 2.2: the Watcher's gaze (aquamarine — no other tower uses it) and the Crimson Sanctum's red stone
+    'crystal_gaze': ('#16a88a', 0.0, 0.1, 0.7), 'glow_gaze':    ('#2ef0c4', 0.0, 0.3, 1.05),
+    'crimson':      ('#c8102e', 0.0, 0.8, 0),  'crimson_dark': ('#7a1420', 0.0, 0.88, 0),
 }
 
 _mats = {}
@@ -271,6 +274,8 @@ class Model:
 
     def export(self, out_dir):
         os.makedirs(out_dir, exist_ok=True)
+        if os.path.basename(os.path.normpath(out_dir)) == 'towers':      # towers: the 2.2 level-step rework (rework22.py), then the Paragon parts (paragon.py)
+            import rework22, paragon; rework22.apply(self); paragon.apply(self)
         # bake static mesh transforms into vertices first: joined meshes take the first child's frame, and a tilted
         # frame would inflate the runtime bounding box (badge height, fallback muzzle). Animated nodes keep their pivots.
         for ob in list(bpy.context.scene.objects):
@@ -287,6 +292,13 @@ class Model:
                                   export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, export_animations=False,
                                   export_cameras=False, export_lights=False, export_texcoords=False, export_materials='EXPORT')
         print(f'[sfkit] {self.id}: {tris} tris, {meshes} meshes, {os.path.getsize(path) / 1024:.0f} KB -> {path}')
+        def shown(ob, lv):
+            while ob:
+                if ob.get('lv_min', 1) > lv or ob.get('lv_max', 6) < lv: return False
+                ob = ob.parent
+            return True
+        per = [sum(len(p.vertices) - 2 for ob in bpy.context.scene.objects if ob.type == 'MESH' and shown(ob, lv) for p in ob.data.polygons) for lv in range(1, 7)]
+        print(f'[levels] {self.id}: ' + ' '.join(f'L{i + 1}={n}' for i, n in enumerate(per)))
         return path
 
 

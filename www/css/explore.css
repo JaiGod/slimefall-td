@@ -15,19 +15,46 @@
   padding: 7px 14px; border-radius: 999px; background: rgba(10, 17, 13, .78); border: 1px solid var(--brass-lo); box-shadow: var(--edge), 0 6px 18px rgba(0, 0, 0, .35);
   color: var(--text); font-weight: 700; font-size: 14px; white-space: nowrap; letter-spacing: .2px; }
 .xp-prompt.bad { border-color: rgba(232, 96, 76, .6); color: #ffd2c9; }
-.xp-prompt.hidden, .xp-stick.hidden { display: none; }
+.xp-prompt.hidden, .xp-stick.hidden, .xp-jump.hidden, .xp-act.hidden, .xp-cross.hidden, .xp-fps.hidden, .tb.xp-gear.hidden { display: none; }
 
 /* for the first seconds of a walk the pill lists the controls instead */
 .xp-prompt.help { color: var(--muted); font-weight: 600; font-size: 13px; border-color: var(--line); }
 .xp-prompt kbd { font-size: 11px; color: var(--brass-hi); margin: 0 3px 0 0; padding: 1px 5px; vertical-align: 1px; }
 
 /* thumb stick (touch only): bottom-left, clear of the ability buttons */
-.xp-stick { position: absolute; left: calc(18px + var(--safe-l)); bottom: 66px; width: 124px; height: 124px; border-radius: 50%; z-index: 4; touch-action: none;
+.xp-stick { position: absolute; left: calc(18px + var(--safe-l)); bottom: calc(66px + env(safe-area-inset-bottom, 0px)); width: 124px; height: 124px; border-radius: 50%; z-index: 4; touch-action: none;
   background: radial-gradient(circle, rgba(10, 17, 13, .25) 0 52%, rgba(10, 17, 13, .5) 70%); border: 2px solid rgba(236, 210, 148, .35); }
 .xp-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 40% 35%, var(--brass-hi), var(--brass) 60%, #8d6d33); box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
-@media (max-height: 500px) { .xp-stick { width: 104px; height: 104px; bottom: 56px; } .xp-prompt { bottom: 12px; font-size: 13px; } }
+@media (max-height: 500px) { .xp-stick { width: 112px; height: 112px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); } .xp-prompt { bottom: 12px; font-size: 13px; } }
 
 /* while a tower is being placed the HUD dims the overlays and makes them click-through; the walker still needs these */
-#fieldwrap.placing > .xp-stick { pointer-events: auto !important; opacity: 1 !important; }
+#fieldwrap.placing > .xp-stick, #fieldwrap.placing > .xp-jump, #fieldwrap.placing > .xp-act { pointer-events: auto !important; opacity: 1 !important; }
 #fieldwrap.placing > .xp-prompt { opacity: 1 !important; }
+
+/* touch buttons (Walk mode on touch screens): Jump under the right thumb, Build / Select above and inward of it */
+.xp-jump, .xp-act { position: absolute; z-index: 4; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  display: grid; place-items: center; padding: 0; color: var(--text); font-weight: 800; letter-spacing: .3px;
+  background: radial-gradient(circle at 40% 35%, rgba(52, 70, 56, .85), rgba(10, 17, 13, .78)); border: 2px solid rgba(236, 210, 148, .45); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
+.xp-jump { right: calc(20px + var(--safe-r)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: 84px; height: 84px; font-size: 15px; }
+.xp-act { right: calc(112px + var(--safe-r)); bottom: calc(124px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 12.5px; border-color: rgba(120, 220, 150, .5); }
+.xp-jump.down, .xp-act.down { transform: scale(.93); background: radial-gradient(circle at 40% 35%, rgba(236, 210, 148, .55), rgba(10, 17, 13, .8)); }
+@media (max-height: 500px) { .xp-jump { width: 72px; height: 72px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); } .xp-act { width: 56px; height: 56px; right: calc(98px + var(--safe-r)); bottom: calc(106px + env(safe-area-inset-bottom, 0px)); } }
+/* portrait phones: the prompt pill wraps instead of running off the screen */
+@media (max-width: 520px) { .xp-prompt { white-space: normal; text-align: center; max-width: calc(100% - 40px); bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
+
+/* mouse-lock crosshair */
+.xp-cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; z-index: 4; pointer-events: none;
+  background: rgba(255, 246, 220, .9); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
+
+/* FPS readout (F3 or Walk options) */
+.xp-fps { position: absolute; left: calc(8px + var(--safe-l)); top: 8px; z-index: 5; pointer-events: none; padding: 2px 8px; border-radius: 6px;
+  background: rgba(0, 0, 0, .55); color: #cfe9d4; font: 600 11.5px/1.5 ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+/* Walk options panel */
+.tb.xp-gear { padding: 0 8px; }
+.xp-opts { display: grid; gap: 12px; min-width: min(420px, 80vw); }
+.xp-opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.xp-opt-l { display: flex; flex-direction: column; } .xp-opt-l small { color: var(--muted); font-size: 12px; }
+.xp-range { display: flex; align-items: center; gap: 8px; } .xp-range input { width: 140px; } .xp-val { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .xp-opt { flex-direction: column; align-items: flex-start; gap: 6px; } }

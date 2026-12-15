@@ -15,19 +15,40 @@ import { SPRITES, drawFrame, silhouette } from './sprites.js';
 import { glowSprite } from './fx.js';
 
 const AIMS = new Set(['proj', 'beam', 'mortar', 'siegebeam']);
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
-const LEVEL_COLORS = ['', '#9ca3af', '#6ee7a0', '#5cc8ff', '#c9a0ff', '#ffc940'];
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+const LEVEL_COLORS = ['', '#9ca3af', '#6ee7a0', '#5cc8ff', '#c9a0ff', '#ffc940', '#ffd35a'];
+const PGOLD = '#ffd35a';
 const FALLBACK = {};                                  // sprite id stand-ins for models that have none yet (none at present)
 
 /** Nearest of the 8 baked headings of an upright turret (heading i aims at i·45°). */
 const dirOf = (a) => ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+
+/**
+ * The Paragon's plate: a gilded shield-shaped pill (gold gradient, dark numerals, white keyline) with little wings, so
+ * a Paragon reads as one at a glance even on a phone. `bottom` = the plate's lower edge; also used by the 2D view.
+ */
+export function paragonPlate(g, label, cx, bottom, maxW) {
+  const k = maxW / 90, h = 34 * k, top = bottom - h;
+  g.font = `900 ${Math.round(27 * k)}px system-ui, "Segoe UI", Roboto, sans-serif`;
+  const w = Math.min(maxW - 22 * k, Math.max(44 * k, g.measureText(label).width + 22 * k));
+  g.fillStyle = '#ffe9a6'; g.strokeStyle = 'rgba(10,13,24,.95)'; g.lineWidth = 3 * k;
+  for (const s of [-1, 1]) {                                   // wings
+    g.beginPath(); g.moveTo(cx + s * (w / 2 - 2 * k), top + 6 * k); g.lineTo(cx + s * (w / 2 + 11 * k), top + 1 * k); g.lineTo(cx + s * (w / 2 + 7 * k), top + h * 0.5);
+    g.lineTo(cx + s * (w / 2 + 10 * k), top + h * 0.62); g.lineTo(cx + s * (w / 2 - 2 * k), top + h - 6 * k); g.closePath(); g.fill(); g.stroke();
+  }
+  const gr = g.createLinearGradient(0, top, 0, top + h); gr.addColorStop(0, '#fff3c4'); gr.addColorStop(0.45, '#ffcf4a'); gr.addColorStop(1, '#c27a12');
+  g.fillStyle = gr; g.beginPath(); g.roundRect(cx - w / 2, top, w, h, 9 * k); g.fill(); g.lineWidth = 3.5 * k; g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5 * k; g.beginPath(); g.roundRect(cx - w / 2 + 3 * k, top + 3 * k, w - 6 * k, h - 6 * k, 7 * k); g.stroke();
+  g.fillStyle = '#2a1600'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, cx, top + h / 2 + 1.5 * k);
+}
 
 const badgeC = new Map();
 /** Rank plate (dark pill, level-coloured rim and numeral) with veteran stars above, at 2× for hi-dpi. */
 function badge(label, stars, color) {
   const key = label + '|' + stars + '|' + color; let c = badgeC.get(key); if (c) return c;
   c = document.createElement('canvas'); c.width = 64; c.height = 44; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  if (label) {
+  if (label && color === PGOLD) paragonPlate(g, label, 32, 42, 64);
+  else if (label) {
     g.font = '900 19px system-ui, "Segoe UI", Roboto, sans-serif'; const w = Math.max(28, Math.min(60, g.measureText(label).width + 16)), h = 22, top = 44 - h - 2;
     g.fillStyle = 'rgba(10,13,24,.9)'; g.strokeStyle = color; g.lineWidth = 3; g.beginPath(); g.roundRect(32 - w / 2, top, w, h, 8); g.fill(); g.stroke();
     g.fillStyle = color; g.fillText(label, 32, top + h / 2 + 1);
@@ -68,7 +89,11 @@ export class Towers2D {
     this.dissolves.push({ id: SPRITES.meta(def.id) ? def.id : FALLBACK[def.id] || def.id, vis: best?.vis || ev.vis || 1, x, y, yaw: best?.yaw || 0, t: 0, emoji: def.emoji });
   }
 
-  level(e, t, vis) { const L = e.meta.levels; return L[vis] || L[Math.max(...Object.keys(L).map(Number).filter((k) => k <= vis))] || L[Object.keys(L)[0]]; }
+  /** The baked level `vis`, else the highest baked level below it (a Paragon on an atlas without level 6), cached per atlas. */
+  level(e, t, vis) {
+    const L = e.meta.levels; if (L[vis]) return L[vis];
+    const fb = e.fb || (e.fb = {}); return fb[vis] || (fb[vis] = L[Math.max(...Object.keys(L).map(Number).filter((k) => k <= vis))] || L[Object.keys(L)[0]]);
+  }
   scale(t, s) { const e = 1 - (1 - s.born) ** 3; return Math.max(0.01, e * (1 + 0.28 * Math.sin(s.pop * Math.PI) * s.pop)) * (t.fusion ? 1.18 : 1); }
 
   drawShadows(g, alpha) {
@@ -118,6 +143,9 @@ export class Towers2D {
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
     if (t.radiance > 0) this.radiance(g, t, L, k);
+    if (t.crimson > 0 || t.bloodT > 0) this.crimson(g, t, L, k);
+    if (t.paragon > 0) this.apotheosis(g, t, e, L, k, dir, tu, px, py, yaw);
+    if (t.eff.kind === 'watcher' && t.summon) this.tether(g, t, t.summon);
     this.marks(g, t, L, k, sel);
   }
 
@@ -132,10 +160,43 @@ export class Towers2D {
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
 
+  /** Paragon: a gilded shimmer over the model, a halo over its crown, motes of light rising round it. */
+  apotheosis(g, t, e, L, k, dir, tu, px, py, yaw) {
+    const time = this.r.t, d = Math.min(1, t.paragon / 100), top = t.y + L.top * k;
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.12 + 0.08 * Math.sin(time * 2.4 + t.id);                       // the whole machine catches a gold light now and then
+    drawFrame(g, e.img, L.body, t.x, t.y, k);
+    if (dir) drawFrame(g, e.img, dir.body, px, py, k); else if (tu?.body) this.turret(g, e.img, tu.body, px, py, yaw, k);
+    g.globalAlpha = 0.5 + 0.3 * d; g.strokeStyle = PGOLD; g.lineWidth = 1.8;
+    g.beginPath(); g.ellipse(t.x, top + 2, 11 + 3 * d, 3.6 + d, 0, 0, TAU); g.stroke();
+    g.globalAlpha = 0.35; g.drawImage(glowSprite('#ff9a2a'), t.x - 16, top - 12, 32, 28);
+    for (let i = 0; i < 5; i++) { const u = (time * 0.5 + i / 5 + t.id * 0.17) % 1, a = i * 2.39 + t.id, x = t.x + Math.cos(a) * (8 + 4 * (i % 2)), y = t.y + 4 - u * (top < t.y ? (t.y - top) : 30); g.globalAlpha = Math.sin(u * Math.PI) * 0.8; g.drawImage(glowSprite('#ffe9a6'), x - 2.5, y - 2.5, 5, 5); }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
+
+  /** A Sun God Temple bound to a Crimson Sanctum: a red corona round the disc (blood red and larger during Blood Moon). */
+  crimson(g, t, L, k) {
+    const m = this.muzzleOf(t, this.tmpA || (this.tmpA = { x: 0, y: 0 })), blood = t.bloodT > 0, s = (blood ? 30 : 18 + 10 * (t.crimson || 0)) * (1 + 0.06 * Math.sin(this.r.t * 3 + t.id));
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = blood ? 0.75 : 0.3 + 0.3 * (t.crimson || 0);
+    g.drawImage(glowSprite(blood ? '#c8102e' : '#ff2a3d'), m.x - s, m.y - s, s * 2, s * 2);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
+
+  /** Watcher Spire → its Watcher: a thin thread of gaze-light from the lens to the eye. */
+  tether(g, t, sm) {
+    const m = this.muzzleOf(t, this.tmpA || (this.tmpA = { x: 0, y: 0 })), e = this.r.summons?.eyeAt(sm.x, sm.y, this.tmpB || (this.tmpB = { x: 0, y: 0 })); if (!e) return;
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3 + 0.15 * Math.sin(this.r.t * 5 + t.id); g.strokeStyle = '#3dffd2'; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(e.x, e.y); g.stroke(); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
+
   marks(g, t, L, k, sel) {
     const top = t.y + L.top * k - 3, time = this.r.t;
-    const label = t.hero ? String(t.level) : (t.vis || 1) > 1 ? ROMAN[t.vis] : '', stars = Math.min(3, t.stars || 0);
-    if (label || stars) { const b = badge(label, stars, t.hero ? '#80deea' : LEVEL_COLORS[t.vis || 1]); g.drawImage(b, t.x - 16, top - 22, 32, 22); }
+    const s = this.st(t), stars = Math.min(3, t.stars || 0), bk = (t.hero ? 1000 + t.level : t.paragon > 0 ? 2000 + Math.round(t.paragon) : t.vis || 1) * 4 + stars;
+    if (s.bk !== bk) {                         // the plate only changes when the rank does: no strings or map lookups per frame
+      s.bk = bk; const label = t.hero ? String(t.level) : t.paragon > 0 ? '◆' + Math.round(t.paragon) : (t.vis || 1) > 1 ? ROMAN[Math.min(5, t.vis)] : '';
+      s.badge = label || stars ? badge(label, stars, t.hero ? '#80deea' : t.paragon > 0 ? PGOLD : LEVEL_COLORS[Math.min(5, t.vis || 1)]) : null;
+    }
+    if (s.badge) { const big = t.paragon > 0 ? 1.3 : 1; g.drawImage(s.badge, t.x - 16 * big, top - 22 * big, 32 * big, 22 * big); }
     if (t.stun > 0) { g.fillStyle = '#fff27a'; for (let i = 0; i < 3; i++) { const a = time * 5 + i * TAU / 3; this.star(g, t.x + Math.cos(a) * 11, top - 4 + Math.sin(a) * 3.5, 2.6); } }
     if (t.frenzyT > 0) { g.strokeStyle = 'rgba(255,82,82,.85)'; g.lineWidth = 2; g.beginPath(); g.ellipse(t.x, t.y, TOWER_R + 5 + Math.sin(time * 18) * 1.5, (TOWER_R + 5) * 0.8, 0, 0, TAU); g.stroke(); }
     if (this.r.game.cfg.coop) { g.fillStyle = t.owner ? '#42a5f5' : '#ef5350'; g.strokeStyle = '#111'; g.lineWidth = 1; g.beginPath(); g.arc(t.x + TOWER_R * 0.85, t.y + TOWER_R * 0.55, 3.5, 0, TAU); g.fill(); g.stroke(); }

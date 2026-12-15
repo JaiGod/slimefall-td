@@ -49,6 +49,17 @@ scripts/               dev server, site builder, balance bot (simulate.mjs), rel
 electron/, capacitor.config.json                 desktop and mobile shells around www/
 ```
 
+## ✦ Added in 2.2
+
+- **Commands** (`game/systems/commands.js`): every player action is `game.cmd(type, args)`; the HUD, Walk mode and online play all go through it. Tower ids are counted per game so two machines agree.
+- **Paragons** (`data/paragons.js`, `game/systems/paragon.js`): `t.pxp` XP on every roster tower, `t.paragon` degree 1–100, `t.vis = 6`, `ui.ascension`, fx events `paragon`, `paragonsig`, `sacrifice`.
+- **Summons** (`game/systems/summons.js`): the Watcher lives in `game.summons`; beams `kind: 'gaze'`, events `summon` / `unsummon`. Drawn by `render3d/towers/summons.js` and `render2d/summons.js`.
+- **Crimson Sanctum** (in `systems/temple.js`): `t.links` to temples, which get `t.crimson`.
+- **Online play** (`src/net/`): WebRTC lockstep for Sandbox, two players, invite and reply codes, state hash every 30 steps with resync. See [MULTIPLAYER.md](MULTIPLAYER.md).
+- **Walk physics** (`render3d/explore/index.js`, `solids.js`): fixed 90 Hz steps, jump with coyote time and buffering, standable heights sampled from the real models. Gamepad and touch in `ui/explore.js`.
+- **Sky and cameras** (`render3d/explore/sky.js`): shared sky dome with clouds and time of day; `profile.camera = 'board' | 'tilted'`; adaptive quality governor in `render3d/index.js`.
+- **Security**: strict CSP in `www/index.html` (checked in CI by `.github/scripts/check-csp.mjs`), validated saves and checkpoints, hardened Electron shell. See [SECURITY.md](SECURITY.md).
+
 ## 🧠 Simulation (`game/game.js` + `game/systems/`)
 
 State lives on the `Game` instance; behaviour lives in ten small classes whose methods are copied onto

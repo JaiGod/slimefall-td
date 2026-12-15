@@ -75,20 +75,31 @@ export class Weather {
       f.u.uAlpha.value = this.moteA = k.alpha; f.mesh.visible = true; root.add(f.mesh);
     }
     // fog bank: two drifting sheets of cloud at knee and shoulder height of a tower, so tall things rise out of it
-    this.fog = [];
+    this.fog = []; this.owned = [];                      // cloned noise textures (each is its own GPU texture): disposed with the layer
     for (const [y, rep, a] of [[24, 2.1, 0.34], [64, 1.3, 0.24]]) {
-      const t = noiseTex.clone(); t.needsUpdate = true; t.repeat.set(rep, rep * 0.7);
+      const t = noiseTex.clone(); t.needsUpdate = true; t.repeat.set(rep, rep * 0.7); this.owned.push(t);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W + 1100, H + 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: col(env.dark ? '#8f93b0' : '#e6e9f0'), transparent: true, opacity: 0, depthWrite: false }));
       mesh.position.set(W / 2, y, H / 2); mesh.renderOrder = 5; mesh.visible = false; mesh.userData.a = a; root.add(mesh); this.fog.push(mesh);
       if (low) break;
     }
     // cloud shadows sliding over the ground on open-air maps
     if (env.cloud && !low) {
-      const t = noiseTex.clone(); t.needsUpdate = true; t.repeat.set(1.1, 0.8);
-      const mesh = this.cloud = new THREE.Mesh(new THREE.PlaneGeometry(W + 1400, H + 1200).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: 0x0a1420, transparent: true, opacity: env.cloud, depthWrite: false }));
+      const t = noiseTex.clone(); t.needsUpdate = true; t.repeat.set(1.1, 0.8); this.owned.push(t);
+      // the sheet lies just above the field (y 0.7); out in the land the terrain rises over it, except along the flat
+      // road corridors where the roads leave the field — there it showed as two dark smudges from a raised camera.
+      // Fade it out (vertex alpha) beyond the field's edge so cloud shadows stay on the field and its border.
+      const pg = new THREE.PlaneGeometry(W + 1400, H + 1200, 36, 30).rotateX(-Math.PI / 2), pp = pg.attributes.position, ca = new Float32Array(pp.count * 4);
+      for (let i = 0; i < pp.count; i++) {
+        const x = pp.getX(i) + W / 2, z = pp.getZ(i) + H / 2, dx = Math.max(0, -x, x - W), dz = Math.max(0, -z, z - H);
+        ca[i * 4] = ca[i * 4 + 1] = ca[i * 4 + 2] = 1; ca[i * 4 + 3] = 1 - Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 40) / 110));
+      }
+      pg.setAttribute('color', new THREE.BufferAttribute(ca, 4));
+      const mesh = this.cloud = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: t, color: 0x0a1420, vertexColors: true, transparent: true, opacity: env.cloud, depthWrite: false }));
       mesh.position.set(W / 2, 0.7, H / 2); mesh.renderOrder = -4; root.add(mesh);
     }
   }
+
+  dispose() { for (const t of this.owned) t.dispose(); this.owned.length = 0; }
 
   /** wx: eased weather weights { rain, snow, fog, storm, heat } owned by EnvLayer. */
   update(dt, t, wx, weather) {

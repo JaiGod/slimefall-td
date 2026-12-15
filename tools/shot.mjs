@@ -40,7 +40,9 @@ try {
   for (let i = 0; i < frames; i++) {
     if (i) await page.evaluate((s) => window.__step && window.__step(s), stepSec);
     const file = frames > 1 ? out.replace(/(\.\w+)$/, `-${i}$1`) : out;
-    await page.screenshot({ path: file }); console.log('saved', file);
+    // software GL can keep the compositor busy for a long time after a heavy frame: retry with a longer wait instead of failing
+    for (let k = 0; ; k++) { try { await page.screenshot({ path: file, timeout: 90000 }); break; } catch (e) { if (k >= 2) throw e; console.log('screenshot retry', k + 1); } }
+    console.log('saved', file);
   }
 } catch (e) { failed = true; console.error(String(e.stack || e)); }
 await browser.close(); server.close();

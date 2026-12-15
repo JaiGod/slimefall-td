@@ -45,24 +45,52 @@ if (q.get('bot') !== '0') {
 if (q.get('god') === '1') g.lives = 1e9;
 if (num('wave', 0) > 0 && !g.over) { g.wave = Math.max(g.wave, targetWave - 1); g.waveActive = false; g.queue = []; g.startWave(); }
 // 3) extra spawns:  spawn=titan:2,wisp:12
-if (q.get('spawn')) for (const item of q.get('spawn').split(',')) { const [type, n] = item.split(':'); for (let i = 0; i < (+n || 1); i++) g.queue.unshift({ t: g.spawnT + i * 0.25, type, flags: { bossWave: Math.max(20, g.wave) }, pi: i % g.paths.length }); g.queue.sort((a, b) => b.t - a.t); g.waveActive = true; }
+if (q.get('spawn')) for (const item of q.get('spawn').split(',')) { const [type, n] = item.split(':'); for (let i = 0; i < (+n || 1); i++) g.queue.unshift({ t: g.spawnT + i * num('spawngap', 0.25), type, flags: { bossWave: Math.max(20, g.wave) }, pi: i % g.paths.length }); g.queue.sort((a, b) => b.t - a.t); g.waveActive = true; }
 for (let i = 0, n = Math.round(num('t', 12) * 60); i < n && !g.over; i++) g.step(1 / 60);
 
 // 4) render
 const canvas = document.getElementById('c'), w = num('w', 1280), h = num('h', 720);
 canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
 const R = createRenderer(g, profile); R.attach(canvas); R.resize(w, h, num('dpr', 1), w / 1280);
+// zoom=x,y,k : magnify k× round logical (x, y) (3D only; an art-review close-up, the projection is approximate)
+if (q.get('zoom') && R.camera) { const [zx, zy, zk] = q.get('zoom').split(',').map(Number), vo = R.camera.view; const ox = vo?.enabled ? vo.offsetY : 0;
+  R.camera.setViewOffset(w, h, zx / 1280 * w - w / (2 * zk), zy / 720 * h - h / (2 * zk) + ox / zk, w / zk, h / zk); }
 const ui = { selected: q.get('select') ? g.towers[+q.get('select')] || null : null, ghost: null, placing: null };
 if (q.get('ghost')) { const [id, pos] = q.get('ghost').split('@'), [x, y] = pos.split('x').map(Number); ui.ghost = { x, y, ok: g.canPlace(x, y), range: TOWER_MAP[id].range, emoji: TOWER_MAP[id].emoji, id }; }
 window.__game = g; window.__renderer = R; window.__ui = ui;
+// art checks without the full sim path:  paragon=0:60,2:100  (tower #i shown as a Paragon of that degree)
+//   ascend=0        tower #0 ascends now (two `sacrifice` streams + the `paragon` event, fired just before the shot)
+//   fakesummon=1    a Watcher hovers over the road near the first tower and gazes at the nearest slime (art-only stand-in)
+//   links=i>j,k     tower #i (a sanctum) is linked to towers #j, #k      ascension=0   draw ui.ascension for tower #0
+const pars = (q.get('paragon') || '').split(',').filter(Boolean).map((s) => s.split(':').map(Number));
+const links = q.get('links') ? q.get('links').split('>').map((s, i) => (i ? s.split(',').map(Number) : +s)) : null;
+let fake = null;
+function artHooks(dt) {
+  for (const [i, d] of pars) { const t = g.towers[i]; if (t) { t.paragon = d; t.vis = 6; } }
+  if (links) { const s = g.towers[links[0]]; if (s) s.links = links[1].map((j) => g.towers[j]?.id).filter((x) => x != null); }
+  if (q.get('fakesummon')) {
+    const t0 = g.towers[+q.get('fakesummon') || 0] || { x: 640, y: 360 };
+    if (!fake) { const p = g.paths[0].samples, s0 = p.reduce((b, s) => ((s.x - t0.x) ** 2 + (s.y - t0.y) ** 2 < (b.x - t0.x) ** 2 + (b.y - t0.y) ** 2 ? s : b), p[0]); fake = { kind: 'watcher', id: 9001, t: null, x: s0.x, y: s0.y, alt: 70, r: 30, life: 20, max: 20.6, a: 0, charge: 0, target: null, state: 'watch', mk: 5 }; }
+    if (!g.summons.includes(fake)) g.summons.push(fake);
+    fake.life = Math.max(1, fake.life - dt); let best = null, bd = 1e12; for (const e of g.enemies) { const d = (e.x - fake.x) ** 2 + (e.y - fake.y) ** 2; if (d < bd) { bd = d; best = e; } }
+    fake.target = best; if (best) fake.a = Math.atan2(best.y - fake.y, best.x - fake.x);
+    fake.charge += dt / 1.2; if (fake.charge >= 1 && best) { fake.charge = 0; g.beams.push({ pts: [fake.x, fake.y, best.x, best.y], color: '#b69cff', life: 0.3, w: 10, kind: 'gaze', alt: fake.alt }); }
+    fake.charge = Math.min(1, fake.charge);
+  }
+  if (q.get('ascension')) { const t = g.towers[+q.get('ascension')]; if (t) ui.ascension = { tower: t, candidates: g.towers.filter((o) => o !== t && !o.hero).slice(0, 4), chosen: g.towers.filter((o) => o !== t && !o.hero).slice(0, 2), degree: 40 }; }
+}
+/** the stand-in Watcher is only in game.summons while drawing (the sim must never see it) */
+function unhook() { const i = fake ? g.summons.indexOf(fake) : -1; if (i >= 0) g.summons.splice(i, 1); }
 /** advance the simulation `sec` seconds while drawing every frame (so effects that live in the renderer evolve) */
-window.__step = (sec = 0.5) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { g.step(1 / 60); R.draw(1 / 60, ui); } };
+window.__step = (sec = 0.5) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { g.step(1 / 60); artHooks(1 / 60); R.draw(1 / 60, ui); unhook(); } };
 const settle = async () => {
   for (let i = 0; i < 40; i++) {
-    R.draw(1 / 60, ui); await new Promise((res) => setTimeout(res, 50));
+    artHooks(0); R.draw(1 / 60, ui); unhook(); await new Promise((res) => setTimeout(res, 50));
     if (R.isReady) { if (R.isReady() && i > 2) break; continue; }                     // Classic 2D: sprites and the static layer are in
     if (!R.ctx?.assets || [...R.ctx.assets.pending.values()].length === R.ctx.assets.cache.size) { if (i > 6) break; }
   }
+  if (q.has('ascend')) { const t = g.towers[+q.get('ascend')]; if (t) { for (let k = 0; k < 2; k++) g.fx.push({ type: 'sacrifice', x: t.x + (k ? 160 : -170), y: t.y + 60, tx: t.x, ty: t.y, value: 9000, color: t.def.color, def: t.def.id, vis: 5 });
+    g.fx.push({ type: 'paragon', x: t.x, y: t.y, degree: 70, color: t.def.color, def: t.def.id, id: t.id, name: 'Paragon' }); } }
   window.__step(num('live', 0.6));
   window.__ready = true;
 };

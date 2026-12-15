@@ -11,7 +11,10 @@ tools/blender/towers_a.py       Primary + Elemental towers, fusions steam / stor
 tools/blender/towers_b.py       Gust Windmill … Bladewheel, fusions plague / factory / lance, heroes mossa / vex / ladle
 tools/blender/towers_c.py       Traps, Support and Summoner towers, heroes nova / pyra / gearhart
 tools/blender/towers_siege.py   the five siege towers
-tools/blender/towers_sun.py     the Sun God Temple (siege, 2.1)
+tools/blender/towers_sun.py     the Sun God Temple (siege, 2.1) and its sibling the Crimson Sanctum (2.2)
+tools/blender/towers_watcher.py the Watcher Spire (summoner, 2.2) and the Watcher it calls (summons/watcher.glb)
+tools/blender/paragon.py        the level-6 (Paragon) parts of the thirty roster towers, applied at export (2.2)
+tools/blender/rework22.py       2.2 rework of the weakest level steps (beetle, tesla, rail, mole, bastion, void, mushroom, orrery, bard), applied at export before paragon.py
 tools/blender/props.py          scenery (72 props: trees, rocks, crystals, portal, gate …)
 tools/blender/towers_example.py a complete worked example to copy from
 tools/build-models.sh           runs every script, compresses, refreshes the manifest
@@ -72,7 +75,7 @@ What the renderer (`www/src/game/render3d/towers.js`) expects from a tower GLB. 
 
 | Tag | On | Meaning |
 |---|---|---|
-| `lv_min`, `lv_max` | part or group | visible only while `lv_min ≤ level ≤ lv_max` (inclusive, 1–5) |
+| `lv_min`, `lv_max` | part or group | visible only while `lv_min ≤ level ≤ lv_max` (inclusive, 1–6; 6 = Paragon) |
 | `spin`, `spin_axis` | part or group | continuous rotation in rad/s about the local axis (`'Z'` = up by default) |
 | `bob`, `bob_speed` | part or group | vertical float, metres |
 | `recoil` | barrels, arms, strikers | kick-back distance in metres along the turret's −X when the tower fires (`t.recoil`) |
@@ -92,7 +95,7 @@ What "level" means in the game (`t.vis`, set in `systems/towers.js`):
 | Hero (levels 1–20) | 1 + ⌊level / 5⌋: 1–4 → L1, 5–9 → L2, 10–14 → L3, 15–19 → L4, 20 → L5 |
 | Fusion | 3 + Ascension upgrades bought: L3, L4, L5 (levels 1–2 are never shown) |
 
-**Materials** — only from `PALETTE` in `sfkit.py` (masonry, timber, cloth, metals, crystal, a few strongly emissive
+**Materials** — only from `PALETTE` in `sfkit.py` (2.2 added `crystal_gaze` / `glow_gaze`, the Watcher's aquamarine, and `crimson` / `crimson_dark` for the Sanctum) (masonry, timber, cloth, metals, crystal, a few strongly emissive
 `glow_*` entries), so every model shares one art direction. Three to five materials per tower with **one** accent or
 emissive colour that says what the tower does; `glow_*` only on the working element. `props.py` has its own colour
 table (`PC`) for foliage, candy and neon.
@@ -144,6 +147,32 @@ plinth has a different plan (octagon, hexagon, round hearth, star fort, triangle
   non-emissive neighbour (copper, coloured crystal) as well.
 - **`tools/preview.html` shows day lighting only.** Night maps (cave, neon, abyss…) add a rim light in the game; check
   dark-themed towers with `tools/harness.html?map=cavern`.
+
+## Paragons — level 6 (2.2)
+
+A Paragon (`t.paragon` = degree 1–100, `t.vis = 6`) is the sixth form of a roster tower. Two layers make it:
+
+1. **Model** — `tools/blender/paragon.py` adds `lv_min = 6` parts to each of the thirty roster models when it is
+   exported (`sfkit.Model.export` calls `paragon.apply`), chosen per tower from its Paragon name in
+   `www/src/data/paragons.js`: `twin` (the level-5 turret load-out rebuilt as a pair — pebble, beetle, crab, rail, mole),
+   `pylons` (four corner pylons capped with the tower's element), `crown` (a spiked circlet and a glowing gem over the
+   top), `orbit` (a turning ring of shards / planets / blades / lanterns / gears / mushroom caps), `wings`, `tendrils`,
+   and on every Paragon a gold kerb (`dais`) round the footprint. Edit `RECIPES` to change one; rebuild with the tower's
+   own script. A model with no level-6 parts simply shows level 5 at level 6 (`CompiledModel.has6`), so heroes,
+   fusions and siege towers need nothing.
+2. **Renderer apotheosis** (both views) — scaled ×1.12, a gilded edge light and a band of light climbing the model
+   (tower shader `uPar`), a gold rune circle turning on the ground (wider with the degree), a halo over the crown,
+   rising motes, and a winged gold plate with the degree (`◆47`) instead of the rank numeral. The ascension
+   (`paragon` event) gathers light round the tower while the sacrificed towers' gold streams in, then fires a column of
+   light, a crown of rings and a shockwave; `paragonsig`, `kind: 'paragon'` beams and `paragonpool` zones are drawn too.
+
+## Summons — `www/assets/models/summons/<id>.glb`
+
+`summons/watcher.glb` is the Watcher (key `summon:watcher`, `tools/preview.html?id=summon:watcher&lift=45&rot=-60`).
+It is compiled like a tower, plus nodes named `rig_*` become bones the layer drives itself:
+`rig_eye` (yaw + pitch towards the target), `rig_pupil` (scaled by the charge). Its idle motion is ordinary tags
+(halo, hoops, tendrils `spin`; tendrils `pulse`). Drawn by `render3d/towers/summons.js`; Classic 2D paints it
+(`render2d/summons.js`) because its eye turns in 3D.
 
 ## Adding a tower model
 1. Add the tower to `www/src/data/towers.js` (its `id` is the file name).
@@ -218,6 +247,12 @@ design briefs (the docstrings of `build_<id>()`); quoted names are the upgrades 
 | `mushroom` | Sporecap Colony | `towers_c.py` | one stout toadstool and two buttons | Plump Caps / Fast Spores: a second, leaning toadstool and white puffballs | Toxic Bloom / Fairy Ring: the lead toadstool is now tall, a fairy ring of buttons circles the mound, green spores hang over it | Fungal Bomb / Mushroom Forest: a third, two-tiered giant; bracket fungi step up its stem | Mycelium Overmind / Endless Mycelium: one colossal three-tiered cap with glowing gills over the whole colony, pale mycelium roots breaking the mound, a turning halo of spores |
 | `lumen` | Lumen Monk | `towers_c.py` | mossy stone drum, lotus seat, the monk | Halo / Focus: a ring of light behind his head; two stone lanterns | Chi Burst / Thousand Palms: a timber shrine gate over him, four chi-orbs circling | Enlightened / Monastery: he rises off the lotus on a disc of light; the halo becomes a spoked mandala; prayer flags on the gate | Ascended Master / Zen Garden: high in the air before a great flaming mandala, eight orbs in two counter-turning rings, the lotus itself alight |
 
+### Watcher Spire (visual level = Mark) — `towers/watcher.glb`, `towers_watcher.py`
+
+| L1 | L2 | L3 | L4 | L5 | L6 (art only) |
+|---|---|---|---|---|---|
+| obsidian drum on a basalt footing, three sighting stones, the closed rift lens (a hair-line of aquamarine light) | the lens grows and opens a slit; stones raised and brass-capped; a second obsidian course | the eye opens (iris, pupil); a brass armillary hoop turns round it; aquamarine lamps on the stones | obsidian horns curve round the lens; three carved plates orbit it | the largest lens, two counter-turning hoops, a halo of eight carved plates, an obsidian finial | gold horns, gold crown of rays, doubled gilded halo, four gilded stones |
+
 ### Siege (visual level = Mark) — `www/assets/models/towers/<id>.glb`
 
 | id | Name | Script | L1 | L2 | L3 | L4 | L5 |
@@ -226,6 +261,7 @@ design briefs (the docstrings of `build_<id>()`); quoted names are the upgrades 
 | `nexus` | Tesla Nexus | `towers_siege.py` | chain of 4 — one coil, one toroid, a discharge ball on a short finial | more jumps + stun — a second, smaller toroid stage on a ceramic neck; two Leyden jars for the extra charge | forked bolts — three copper discharge horns branch from the top stage, each with its own ball | standing static field — three satellite pylons on the hexagon's corners carry a charged ring that circles the spire; a third stage raises the tip | Storm Lord — the storm engine: lightning rods on the pylons and a floating charged orb in a turning cage of copper arc rods, drawing strikes out of the sky |
 | `inferno` | Inferno Forge | `towers_siege.py` | single beam — one bellows, one stack, plain nozzle | hotter, faster ramp — second bellows, twin taller stacks, copper heat-sink fins on both flanks, the hearth channel fills with melt | beam splits — a brass splitter head with two lenses on the nozzle; a crown of prongs lifts a ball of melt out of the crucible | molten pools — the crucible overflows: melt runs down four spillways into the hearth channel and out of brass pouring spouts; heat-shield collar; stacks raised | Solar Lance — a small sun held over the crucible inside a turning ring of gold mirror petals, and a long three-lens lance in place of the nozzle |
 | `bastion` | Railgun Bastion | `towers_siege.py` | piercing slug — short rail pack, two capacitor jars, a commander's cupola and a signal mast | higher crit — a stereoscopic rangefinder bar across the roof (wide optics = precise fire), longer rails, four jars | impact shockwave — heavy rail pack with recoil cylinders and a muzzle brake; bolted steel plate on the keep; a taller fire-control mast | damage grows with every pierce — three accelerator hoops along the rails, big capacitor drums on both flanks of the house, mast raised again | global range — the "orbital relay": a monstrous rail pack with four hoops, an armoured capacitor bustle and a relay dish with a charged focus orb that spots targets anywhere on the field |
+| `sanctum` | Crimson Sanctum | `towers_sun.py` | Moon Shrine — two crimson terraces, stair, cella, the blood orb in a gold crescent on a forked stele | a third terrace; red-banner pylons at the stair foot; the orb grows | a portico; braziers of red fire; the orb rides a moon gate | four crimson obelisks with gold pyramidia; gold-bound terraces; a gold ring turns round the orb | Blood Moon — a stepped throne carries the great orb inside two counter-turning crowns of red-gold rays |
 | `suntemple` | Sun God Temple | `towers_sun.py` | Shrine of the Dawn — three sandstone terraces with red-ochre friezes, the axial stair, a red cella, the altar fire, a modest disc in a stone stele | twin obelisks at the stair foot; a stepped roof crest; the disc grows and puts out twelve rays | a two-column portico; the disc rides higher in a sun gate (pylons + lintel); bronze braziers on the back corners | four gilt-capped obelisks; gold binds every terrace edge; a gold halo turns behind a larger disc | the god descends: the great disc above a gold lintel inside two counter-turning coronas; gold friezes and roof crest; a gold sun-mask in the altar |
 | `void` | Void Annihilator | `towers_siege.py` | one small singularity — three claws, a small sphere, a single accretion ring | larger, stronger pull — taller claws veined with violet, a larger sphere with a second ring, heavier anchors | implosion — a brass gyroscope hoop turns round the core to trigger the collapse; three charge pylons stand between the claws; the dais cracks and glows | two at once — the core divides into a binary pair circling each other; shard talons float above the claw tips | Event Horizon — a third, larger sphere rides above the cage under a broken-reality crown of obsidian shards |
 

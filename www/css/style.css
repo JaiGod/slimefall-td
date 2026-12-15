@@ -204,6 +204,13 @@ label.ck small { display: block; color: var(--muted); font-size: 11.5px; }
 .chipsel { display: flex; flex-wrap: wrap; gap: 5px; }
 .chipbtn { padding: 4px 9px; min-height: 32px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; }
 .chipbtn.on { border-color: var(--brass); background: #2b2a1a; } .chipbtn.off { opacity: .35; text-decoration: line-through; }
+/* touch: these sizes are declared after the coarse-pointer rule near the top (equal specificity, so they used to win
+   and left the settings toggles, segmented controls and challenge chips at 32–37 px) */
+@media (pointer: coarse) {
+  .seg-b, .chipbtn, label.ck, select, input:not([type="checkbox"]):not([type="range"]) { min-height: var(--tap); }
+  .btn { min-width: var(--tap); }   /* icon-only and "✔" buttons were 35–41 px wide */
+  .credits summary { padding-block: 13px; }
+}
 textarea.code { width: 100%; min-height: 120px; font-family: ui-monospace, monospace; font-size: 11px; user-select: text; -webkit-user-select: text; }
 .tdetail { display: flex; flex-direction: column; gap: 8px; }
 .tdetail ol { margin: 4px 0; padding-left: 20px; font-size: 13px; }
@@ -269,6 +276,8 @@ textarea.code { width: 100%; min-height: 120px; font-family: ui-monospace, monos
   .lday { min-height: 92px; padding: 5px 2px; } .lday-em { font-size: 22px; } .login { gap: 6px; }
   .sum-cols { grid-template-columns: 1fr 1fr; } .summary { gap: 7px; }
   #toasts { top: 52px; }
+  /* the world map's 300 px floor pushed the tier legend below a 390 px screen */
+  .world { min-height: 180px; margin: 8px 12px; }
 }
 @media (max-width: 640px) {
   .diffs { grid-template-columns: repeat(2, 1fr); } .grid2, .set-grid, .set-row { grid-template-columns: 1fr; }

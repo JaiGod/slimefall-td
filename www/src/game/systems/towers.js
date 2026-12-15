@@ -6,7 +6,8 @@ import { W, H, PATH_W, TOWER_R, VET_BONUS, TARGET_MODES } from '../../config.js'
 import { TOWER_MAP } from '../../data/towers.js';
 import { HERO_MAP, heroXpFor } from '../../data/heroes.js';
 import { dist2 } from '../../util.js';
-import { nextId, DEFAULTS, SUPPORT_KEYS, FUSION_PATH, applyMods } from './common.js';
+import { NO_CRIMSON } from './temple.js';
+import { DEFAULTS, SUPPORT_KEYS, FUSION_PATH, applyMods } from './common.js';
 
 export class TowerManager {
   // ═════════════════════════ PLACEMENT ═════════════════════════
@@ -52,12 +53,16 @@ export class TowerManager {
   }
 
   makeTower(def, x, y) {
-    const t = { id: nextId(), def, x, y, tiers: [0, 0, 0], target: Math.max(0, TARGET_MODES.indexOf(def.aim)) /* def.aim: default targeting mode */, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
+    const t = { id: this.uid(), def, x, y, tiers: [0, 0, 0], target: Math.max(0, TARGET_MODES.indexOf(def.aim)) /* def.aim: default targeting mode */, cd: 0.3, angle: -Math.PI / 2, pops: 0, stars: 0, dmgDone: 0, stun: 0, owner: this.activePlayer,
       frenzyT: 0, frenzyX: 1, abilityCds: {}, orbA: 0, orbHits: new Map(), minions: 0, traps: 0, recoil: 0, base: null, eff: null, buffs: {},
       // siege state: sustained-fire intensity, sustained beam end points, shot counter, open singularities, molten pools, ability timers
       heat: 0, beamTo: null, shots: 0, holes: 0, pools: 0, meltT: 0, tempestT: 0,
       // sun temple: radiance 0..1 (offerings), offering points and $ offered, firing window, sun-fires, Wrath timers
-      radiance: 0, offerPts: 0, offered: 0, solarT: 0, fires: 0, wrathT: 0, wrathN: 0 };
+      radiance: 0, offerPts: 0, offered: 0, solarT: 0, fires: 0, wrathT: 0, wrathN: 0,
+      // paragons (systems/paragon.js): degree (0 = not a paragon), power, XP points, signature timer
+      paragon: 0, ppow: 0, pxp: 0, pdef: null, sigT: 0, ppools: 0,
+      // watcher spire (systems/summons.js) and crimson sanctum: the active summon, linked temples
+      summon: null, links: [] };
     this.computeBase(t);
     t.pathSamples = [];
     for (let pi = 0; pi < this.paths.length; pi++) for (const s of this.paths[pi].samples) {
@@ -75,6 +80,8 @@ export class TowerManager {
     } else if (t.fusion) {
       s = { ...DEFAULTS, ...t.fusion.stats };
       for (let i = 0; i < t.tiers[0]; i++) applyMods(s, FUSION_PATH.ups[i].mods);
+    } else if (t.paragon > 0) {
+      s = this.paragonBase(t);
     } else {
       const d = t.def; s = { ...DEFAULTS };
       for (const k of Object.keys(d)) if (!['paths', 'name', 'emoji', 'desc', 'cat', 'id', 'cost', 'color', 'levels', 'aim'].includes(k)) s[k] = d[k];
@@ -84,7 +91,7 @@ export class TowerManager {
     if (s.dtype === 'sharp') s.pierce += this.G.sharpPierce;
     t.base = s;
     // visual level 1..5 — drives model evolution in the renderers (see docs/ASSETS.md)
-    t.vis = t.hero ? Math.min(5, 1 + Math.floor(t.level / 5)) : t.fusion ? Math.min(5, 3 + t.tiers[0])
+    t.vis = t.paragon > 0 ? 6 : t.hero ? Math.min(5, 1 + Math.floor(t.level / 5)) : t.fusion ? Math.min(5, 3 + t.tiers[0])
       : t.def.levels ? Math.min(5, 1 + t.tiers[0]) : [1, 1, 2, 3, 4, 5][Math.max(...t.tiers)];
     // abilities (tier-5 + hero)
     t.abilities = [];
@@ -115,8 +122,12 @@ export class TowerManager {
     e.crit = (s.crit || 0) + this.G.crit; e.critMul = s.critMul || 2;
     e.dmgMul = (1 + vet) * this.G.dmgMul;
     if (s.kind === 'solar') { // Sun God Temple: offerings make the whole beam stronger, faster and wider (systems/temple.js)
-      const R = (t.radiance = Math.min(1, (t.offerPts || 0) / (s.offerCap || 1))), k = 1 + (s.radMax || 0) * R;
-      e.dmgMul *= k; e.rate /= k; e.pierce += Math.round(12 * R); e.lineW = (s.lineW || 12) + 6 * R;
+      const c = t.crimsonFx || NO_CRIMSON; // Crimson Sanctum links (refreshAll → linkSanctums)
+      const R = (t.radiance = Math.min(1, (t.offerPts || 0) / (s.offerCap || 1))), k = 1 + ((s.radMax || 0) + c.rad) * R;
+      e.dmgMul *= k * (1 + c.dmg); e.rate /= k; e.pierce += Math.round(12 * R) + c.pierce; e.lineW = (s.lineW || 12) + 6 * R;
+      e.radMax = (s.radMax || 0) + c.rad;
+      if (s.flare && c.flare) e.flare = s.flare * (1 - c.flare);
+      if (t.bloodT > 0) e.rate /= 2;
     }
     t.eff = e;
   }
@@ -139,6 +150,7 @@ export class TowerManager {
         if (B.bounty) b.bounty = Math.max(b.bounty || 0, B.bounty);
       }
     }
+    this.linkSanctums();
     for (const t of this.towers) this.refreshTower(t);
   }
 

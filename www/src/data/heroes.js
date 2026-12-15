@@ -35,5 +35,5 @@ export const HEROES = [
     grow: { mHp: 3, mDmg: 0.6, rateX: 0.96 }, milestones: { 6: { mMax: 1 }, 12: { mMax: 2 }, 18: { mBoom: 60 } },
     abilities: [{ lvl: 3, id: 'summon', name: 'Drone Swarm', cd: 45, hp: 200, dmg: 20 }, { lvl: 10, id: 'summon', name: 'Mega Mech', cd: 80, hp: 3000, dmg: 150 }] },
 ];
-export const HERO_MAP = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+export const HERO_MAP = Object.assign(Object.create(null), Object.fromEntries(HEROES.map((h) => [h.id, h]))); // no prototype (security S3)
 export const heroXpFor = (lvl) => Math.floor(60 * Math.pow(lvl, 1.75));

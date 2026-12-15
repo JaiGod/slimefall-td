@@ -12,6 +12,7 @@
  * Output (www/assets/sprites/):
  *   towers/<id>.webp  heroes/<id>.webp  fusions/<id>.webp  props/<key>.webp  sets/<key>.webp   one atlas per model
  *   index.json        projection + per-model frame records (see render2d/sprites.js for the format)
+ * Roster towers whose model has Paragon parts (lv_min 6) get a level 6 as well; the others draw level 5 for a Paragon.
  * Each tower level has a ground shadow (half resolution), a body, an emissive "glow" layer if the model has lit parts,
  * and — for towers that aim — the turret as its own body/glow so the 2D renderer can turn it.
  */

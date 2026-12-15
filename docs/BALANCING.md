@@ -26,8 +26,9 @@ returns, so it diversifies), places every tower where its range covers the most 
 keeps Phase detection up from wave 23, opens with cheap long-range shooters, spreads out before upgrading, prepares
 single-target damage for each boss (boss HP plus its children against the damage it can deal along the whole road),
 stops saving and spends everything when a boss is near or slimes leak, buys a farm on Normal+, and fires abilities on
-bosses, behemoths and near-leaks. It keeps to 40 towers, as a player would on most maps. It never builds siege towers
-on its own (they are rarely the best value per dollar) — a real player who does is stronger than the bot.
+bosses, behemoths and near-leaks. It keeps to 40 towers, as a player would on most maps. It rarely builds siege towers
+on its own (they are rarely the best value per dollar) — a real player who does is stronger than the bot. Since 2.2 it
+also ascends Paragons (see "2.2" below).
 
 `npm test` runs the old bot (crash test, fast), the siege drill and the release check (2.1 proposes adding a 2-map
 competent-bot game: `docs/handoff/v21-balance.md`).
@@ -114,8 +115,8 @@ finished at **full lives** on Bloom and Thorn.
 | | Cash · lives · prices | hpX | hpWave | bossX | speed |
 |---|---|---|---|---|---|
 | 🌱 Sprout | 850 · 200 · ×0.85 | 0.9 | 0.006 | 0.75 | ×0.92 |
-| 🌼 Bloom | 700 · 150 · ×1.0 | 1.1 | 0.012 | 1.1 | ×1.0 |
-| 🌵 Thorn | 650 · 100 · ×1.08 | 1.2 | 0.014 | 1.3 | ×1.06 |
+| 🌼 Bloom | 700 · 150 · ×1.0 | 1.1 | 0.013 (2.1: 0.012) | 1.1 | ×1.0 |
+| 🌵 Thorn | 650 · 100 · ×1.08 | 1.2 | 0.015 (2.1: 0.014) | 1.35 (2.1: 1.3) | ×1.06 |
 | 💀 Chaos | 650 · 25 · ×1.2 | 1.4 | 0.018 | 1.6 | ×1.12 |
 
 Effective wave HP (non-boss slimes, in thousands) against cumulative income by that wave (Sprout Meadow, seed 42):
@@ -139,6 +140,111 @@ Effective wave HP (non-boss slimes, in thousands) against cumulative income by t
 Read the averages, not single maps: the bot's games swing several waves with any change to its dice. The bot never
 builds siege towers or the Sun Temple and does not sell, so a good human player does better than these numbers —
 Thorn is meant to be won by that player, not by the bot.
+
+## ✦ 2.2: Paragons, the Watcher and stronger slimes
+
+### Paragons (`data/paragons.js`, `systems/paragon.js`)
+Every one of the 30 roster towers has a Paragon. **Siege towers, the Sun God Temple, the Watcher Spire and the Crimson
+Sanctum do not**: they are already single-track ultimates, the temple has its own sacrifice (the altar), and the
+Watcher is a summon whose power is its burst.
+
+**Requirements** (tower panel → *Ascend…* → tick victims → confirm): the tower has a tier-5 path; no other Paragon
+of its type for this player; **cash** = sum of the type's three tier-5 prices × 0.75 (with difficulty, discounts and
+mastery), e.g. Pebble $31k, Tesla $48k, Honey Hive $84k; **at least 2 other towers of the same type** are sacrificed
+(anywhere on the map, same owner; destroyed with no refund); **6,000 XP points** pooled from the tower and its
+sacrifices are consumed.
+
+**XP points** (`t.pxp`, every roster tower): 1 per layer popped, 1 per 1% of a behemoth's or boss's health removed,
++10 at the end of each wave in which the tower dealt damage. Measured with the competent bot, its best tower has
+≈ 1.8k XP at wave 30, 5k at 40, 7k at 50 (Bloom); a player who leans on one type gets there around wave 40–45.
+
+**Degree** = 1 + 99 × (power / 2000)^0.6, capped at 100. Power = Σ sacrifices (spent / $1000 + their tiers + 8 per
+tier-5 path) + XP above the 6,000 needed / 250. A Paragon keeps earning XP (each 250 = 1 power) and can be
+*empowered* with further sacrifices (no cash, no XP). Typical first ascension: degree 5–15; the competent bot reached
+degree 25–39 by the end of a Thorn game. Degree 100 needs ≈ 2,000 power: an Endless project.
+
+**Stats**: the type's reference tier-5 build (`from`, the same whichever path the player took) → the Paragon's mods
+(about ×2.2 damage plus the fantasy: armour pierce, detection, bigger blasts…) → per degree above 1: +2% damage (and
+damage over time, minion damage), +0.4% attack speed, +1% pierce, +0.4% vs behemoths, +1% income; +1 signature shot
+per 25 degrees; the ability's damage / cash scales with the damage factor. Every Paragon has a **signature** that
+fires on its own every 1.6–20 s (12 kinds: volley, nova, storm, lance, execute, pool, tide, vortex, carpet, army,
+rally, fling) and keeps its tower's weaknesses (Maelstrom of Blades still cannot hit flyers).
+
+**Place in the balance** (weighted DPS against 4× audit waves, `MULT=4 node /tmp/…/power.mjs` style runs; these
+waves still saturate at the top, so they under-state the strongest builds):
+
+| Build | Spend (without sacrifices) | Weighted DPS | Boss DPS |
+|---|---|---|---|
+| Pebble 0-5-2 (its reference build) | $12.9k | 595 | 160 |
+| **Grand Trebuchet Battery** degree 1 / 25 / 60 | + $31k | 2,579 / 2,910 / 3,385 | 1,452 / 1,687 / 2,323 |
+| Tesla 5-2-0 | $36.9k | 1,893 | 874 |
+| **Thunderforge Colossus** degree 1 / 25 | + $48k | 2,805 / 2,994 | 2,088 / 2,726 |
+| Void Annihilator Mk V | $77k | 2,645 | 984 |
+| Sun God Temple Mk V, unfed | $82k | 1,638 | 1,751 |
+| Hawk 5-2-0 → **Sky Sovereign** degree 1 | $40k → + $52k | 103 → 547 | 301 → 3,043 (limited by the Chrono Slimes' warps, 10× waves) |
+
+A degree-1 Paragon is about a Mk V Void Annihilator for a similar total price (its tier-5 tower, the ascension and two
+sacrificed copies), so it is the strongest single tower a player can own but not a free win. Every Paragon at degree 1
+and 50 is exercised by the **Paragon drill** in `npm test` (damage, signature, event budget, zone clean-up, checkpoint).
+
+### Watcher Spire (`watcher`, `systems/summons.js`)
+| | Mk I | Mk II | Mk III | Mk IV | Mk V |
+|---|---|---|---|---|---|
+| Total price | $3,200 | $7,700 | $17,200 | $36,200 | $76,200 |
+| Gaze damage · charge | 150 · 1.1 s | 280 | 560 | 1,320 · 0.94 s | 4,320 · 0.8 s |
+| Watch · rift recharge | 8 s · 45 s | 10 s | 10 s | 10 s · 37 s | 14 s · 30 s |
+| Burst vs boss / behemoth (4× waves) | 56 / 225 | 119 / 442 | 661 / 1,401 | 396* / 1,038 | 2,311 / 4,028 |
+| Burst vs boss / behemoth (10× waves, unsaturated) | | | | | **4,579 / 5,291** |
+| Average over the whole cycle (boss, 10× waves) | | | | | 1,457 |
+
+(*Mk IV's burst splash is wasted on the boss test's single targets.) Mk V's 4,579 boss / 5,291 behemoth DPS while the
+Watcher is out is the **highest burst in the game** (Sky Sovereign 3,043, Thunderforge Colossus 2,726 at degree 25, a
+fed temple 881 in 2.1's runs); averaged over its 44 s cycle it is a third of that, which is the point. Counterplay and limits: the rift recharge, the short
+watch, bosses take 70% of the gaze (`WATCHER.bossX`), a stunned spire (Disruptor EMP, Chrono warp) freezes the gaze,
+Chrono's warp shield ignores it, **Hollowmaws** drain the Watcher's watch (1 s per second each), **Bulwarks** cap
+each gaze at 6% of their health, and it overkills small slimes (swarm DPS is tiny). It never targets beyond 1.25×
+its range from the spire. The audit and the bot value it by its whole-cycle average.
+
+### Crimson Sanctum (`sanctum`, `systems/temple.js`)
+| | Mk I | Mk II | Mk III | Mk IV | Mk V |
+|---|---|---|---|---|---|
+| Total price | $2,600 | $6,600 | $14,100 | $28,100 | $56,100 |
+| Linked temple damage | +12% | +20% | +20% | +35% | +60% |
+| Full-radiance bonus (radMax) | — | +25% | +25% | +25% | +50% |
+| Offering efficiency | +25% | +25% | +40% | +60% | +60% |
+| Radiance fed per wave-second | — | — | $60 | $60 | $200 |
+| Other | | | +4 pierce | Corona 30% sooner | Blood Moon (75 s): 10 s double rate, a sun strike every beam |
+
+**Stacking**: a temple takes its strongest sanctum (highest Mark) in full and the second-strongest at 25%; a third
+does nothing. A sanctum feeds every temple inside its aura (190 px, 209 at Mk II+). On its own it throws a 6–20 damage
+ember. With the bot's temple plan (`--temple`) a Mk IV sanctum brought its Mk IV temple to 51–61% of all damage in
+the games where both stood.
+
+### New slimes
+| Slime | From wave | HP · speed | What it does | Answers | Squad cost · bounty |
+|---|---|---|---|---|---|
+| 🕳️ Hollowmaw `hollowmaw` | 41 | 70 · 50 | drains summons within 130 px: the Watcher loses a second of its watch per second, minions 15% health per second | kill it before summons reach it; anything that is not a summon | 120 · $30 |
+| 🧱 Bulwark `bulwark` | 52 | 180 (armour 2) · 44 | no single hit removes more than 6% of its health | many fast hits (Tesla, Thorn, Bladewheel); armour pierce | 280 · $45 |
+
+### Threat and results (competent bot, 8 maps; 2.1 numbers measured again on the 2.1 code with the 2.1 bot)
+2.2 adds a **late surge** (`LATE_SURGE` in `systems/enemies.js`): +1% HP per wave after wave 55 for every non-boss
+slime, on every difficulty, plus the per-difficulty changes in the table above.
+
+| Difficulty | 2.1 | 2.2 (bot ascends Paragons) | 2.2 with Watcher + temple + sanctum (`--watcher --temple`) |
+|---|---|---|---|
+| 🌼 Bloom | 4 / 8, average wave 54.1 | 5 / 8, average wave 52.5 (no Paragon needed before 60) | — |
+| 🌵 Thorn | 0 / 8, average wave 54.1 | 2 / 8, average wave 63.4 (both wins with a Pebble Paragon, degree 32–37; losses at waves 40, 65, 72) | 3 / 8, average wave 58.1 (before the Thorn tune) |
+| 💀 Chaos | 0 / 8, average wave 28.3 | 0 / 8, average wave 28.3 (the run ends before Paragons) | — |
+
+The bot's swings between runs are large (a wave-40 boss is a cliff): read the averages. With a Paragon the bot can
+now *win* Thorn, but only on the maps where its defence already reached wave 65+, and its wins still lose 0–50 lives
+to the wave-80 boss — the late waves and bosses stay real fights. Bot changes in 2.2 (`scripts/bot.mjs`): it picks a
+Paragon target among towers at tier 3+, favours its upgrades (×2.5) and keeps cash back for its tier 5 and the
+ascension from wave 41 (never within three waves of a boss or while the boss check fails), builds the cheapest copies
+to sacrifice, and ascends once the XP is there. `--watcher`, `--temple` and `--no-paragon` switch the extras.
+
+**Re-measuring**: `node scripts/audit.mjs --write` (now also writes Paragon rows `P1` / `P25` and the Watcher's
+whole-cycle averages; `--no-paragons` skips them), then `node scripts/simulate.mjs 8 hard --pro --no-drill`.
 
 ## 💰 Economy
 - Start cash: 🌱 850 · 🌼 700 · 🌵 650 · 💀 650 (+ research/relics).

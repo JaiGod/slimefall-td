@@ -71,6 +71,17 @@ export class AbilitySystem {
         } });
         break;
       }
+      case 'vigil': { // Watcher Spire Mk V: summon the Watcher now, or keep it out longer
+        const w = t.summon && !t.summon.dead ? t.summon : null;
+        if (w) { w.life = Math.min(w.life + a.dur, w.max + a.dur); w.max = Math.max(w.max, w.life); w.vigil = a.dur; }
+        else {
+          const e = this.watcherTarget(t, t.x, t.y);
+          if (!e) { t.abilityCds[a.name] = 1; this.session.abilitiesUsed--; return false; }
+          this.summonWatcher(t, e, t.eff.summonDur).vigil = a.dur;
+        }
+        this.fxPush({ type: 'shockwave', x: t.x, y: t.y, r: 300, color: '#7f5cff' }, true); break;
+      }
+      case 'bloodmoon': if (!this.bloodMoon(t, a)) { t.abilityCds[a.name] = 1; this.session.abilitiesUsed--; return false; } break;
       case 'singularity': { // Void Annihilator: one giant black hole on the strongest slime
         const e = strongest();
         if (!e) { t.abilityCds[a.name] = 1; this.session.abilitiesUsed--; return false; }

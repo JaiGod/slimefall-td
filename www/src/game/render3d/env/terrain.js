@@ -21,17 +21,22 @@ const CELL = 40;
 export const EXT = { w: 1000, n: 880, s: 560 };     // how far the terrain reaches beyond the field (west/east, north, south)
 
 /** Height function for a theme. `exits` are road corridors that must stay level: [{ x, z, dx, dz }] on the field border. */
-export function makeHeight(T, seed, exits) {
-  const sc = T.scale || 360, type = T.type;
-  const corridor = (x, z) => {                       // 0 on a road leaving the field, 1 away from it
+/** 0 on a road leaving the field, 1 away from it (the level corridors cut through the hills). */
+export function corridorOf(exits) {
+  return (x, z) => {
     let f = 1;
     for (const e of exits) {
       const px = x - e.x, pz = z - e.z, along = Math.max(0, Math.min(300, px * e.dx + pz * e.dz));
       const d = Math.hypot(px - e.dx * along, pz - e.dz * along);
-      f = Math.min(f, smooth(34, 120, d + smooth(200, 300, along) * 120));
+      f = Math.min(f, smooth(34, 210, d + smooth(200, 300, along) * 180));   // wide, gentle banks
     }
     return f;
   };
+}
+
+export function makeHeight(T, seed, exits) {
+  const sc = T.scale || 360, type = T.type;
+  const corridor = corridorOf(exits);
   return (x, z) => {
     const dx = x < 0 ? -x : x > W ? x - W : 0, dn = z < 0 ? -z : 0, ds = z > H ? z - H : 0, d = Math.hypot(dx, dn + ds);
     if (d <= 0.001) return 0;
@@ -84,13 +89,15 @@ export function buildTerrain({ env, th, tileTex, exits, seed, low, emissiveTile 
   const base = col(th.grass), slope = col(env.slope), high = col(env.high), deep = env.liquid ? col(env.liquid.deep) : null;
   const rel = (c) => [Math.min(4, c.r / Math.max(0.004, base.r)), Math.min(4, c.g / Math.max(0.004, base.g)), Math.min(4, c.b / Math.max(0.004, base.b))];
   const rShal = th.water ? rel(col('#35b4f0')) : null, rSlope = rel(slope), rHigh = rel(high), rDeep = deep ? rel(deep) : null, nrm = geo.attributes.normal.array;
-  const top = Math.max(60, Math.abs(T.north || 0) * 1.15), liqY = env.liquid ? env.liquid.y : -1e9;
+  const top = Math.max(60, Math.abs(T.north || 0) * 1.15), liqY = env.liquid ? env.liquid.y : -1e9, cor = corridorOf(exits || []);
   for (let k = 0; k < vx * vz; k++) {
     const x = pos[k * 3], h = pos[k * 3 + 1], z = pos[k * 3 + 2], ny = nrm[k * 3 + 1];
     const dx = x < 0 ? -x : x > W ? x - W : 0, dz = z < 0 ? -z : z > H ? z - H : 0, d = Math.hypot(dx, dz), away = smooth(0, 90, d);
     let r = 1, g = 1, b = 1;
     const v = 1 + (fbm(x / 210, z / 210, seed + 11) - 0.5) * 0.34 * away; r *= v; g *= v; b *= v;      // broad light/dark patches
-    const rock = island ? smooth(4, 40, -h) : smooth(0.93, 0.72, ny) * away;
+    // the banks of the road corridors are cut earth, not cliffs: keep them grassy (as rock they read as two dark
+    // smudges either side of the field from a raised camera)
+    const rock = island ? smooth(4, 40, -h) : smooth(0.93, 0.72, ny) * away * cor(x, z) ** 2;
     r = mix(r, rSlope[0], rock); g = mix(g, rSlope[1], rock); b = mix(b, rSlope[2], rock);
     if (island) { const band = 0.78 + 0.3 * noise2(x / 300, h / 26, seed + 2) + 0.1 * Math.sin(h / 9); const k2 = smooth(20, 60, -h); r *= mix(1, band, k2); g *= mix(1, band, k2); b *= mix(1, band, k2); }  // strata
     else { const up = smooth(top * 0.45, top, h) * (0.4 + 0.6 * ny); r = mix(r, rHigh[0], up); g = mix(g, rHigh[1], up); b = mix(b, rHigh[2], up); }
@@ -111,13 +118,24 @@ export function buildTerrain({ env, th, tileTex, exits, seed, low, emissiveTile 
   return { mesh, heightAt, haze: hazeColor };
 }
 
+/**
+ * How distance haze is measured (shared uniforms; written by the renderer, render3d/index.js):
+ *   mode 0  the per-vertex `aHaze` (distance from the field: right for the board camera and at eye level)
+ *   mode 1  the same factor raised to the power uHazeRange.z (4): the tilted gameplay camera looks across the
+ *           whole terrain ring, so the land stays clear much further out and only its outer edge (where the world
+ *           ends, still ≥ half hazed) melts into the haze at the horizon — no wall of fog in front of the sky
+ */
+export const HAZE_VIEW = { uHazeMode: { value: 0 }, uHazeRange: { value: new THREE.Vector3(0, 0, 4) } };
+/** GLSL: the haze factor for a fragment (needs vHaze). */
+export const HAZE_GLSL = 'mix(vHaze, pow(clamp(vHaze, 0.0, 1.0), uHazeRange.z), uHazeMode)';   // clamp: pow of a negative is NaN, and bloom spreads a NaN over the frame
+
 /** Make a lit material fade to `color` by the per-vertex `aHaze` attribute, in linear space, before tone mapping. */
 export function hazePatch(mat, color) {
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uHaze = { value: color };
+    s.uniforms.uHaze = { value: color }; Object.assign(s.uniforms, HAZE_VIEW);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHaze; varying float vHaze;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHaze = aHaze;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze; varying float vHaze;')
-      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, vHaze);\n#include <tonemapping_fragment>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze; uniform float uHazeMode; uniform vec3 uHazeRange; varying float vHaze;')
+      .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, ${HAZE_GLSL});\n#include <tonemapping_fragment>`);
   };
   mat.customProgramCacheKey = () => 'env-haze';
 }

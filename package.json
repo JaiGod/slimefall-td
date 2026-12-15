@@ -3,7 +3,7 @@
   "version": "2.2.1",
   "private": true,
   "type": "module",
-  "description": "Slimefall TD — an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",
+  "description": "Slimefall TD \u2014 an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",
   "homepage": "https://jaigod.github.io/slimefall-td/",
   "repository": {
     "type": "git",
@@ -30,7 +30,8 @@
     "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux",
     "audit": "node scripts/audit.mjs",
-    "sim:pro": "node scripts/simulate.mjs 8 normal --pro --no-drill"
+    "sim:pro": "node scripts/simulate.mjs 8 normal --pro --no-drill",
+    "build:itch": "node scripts/build-itch.mjs"
   },
   "devDependencies": {
     "@capacitor/android": "^6.1.2",

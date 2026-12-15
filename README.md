@@ -190,7 +190,7 @@ slimefall-td/
 │   ├── index.html · manifest.webmanifest · sw.js (offline PWA)
 │   ├── css/                 style.css (menus) · game.css (HUD) · title.css (title screen)
 │   ├── assets/models/       🧱 119 Blender-built GLB models + manifest.json
-│   ├── assets/music/        🎵 seven CC0 tracks (see CREDITS.md)
+│   ├── assets/music/        🎵 Kevin MacLeod tracks (CC BY 4.0) + CC0 stingers (see CREDITS.md)
 │   ├── vendor/three/        three.js r170 and the loaders the game uses
 │   └── src/
 │       ├── main.js          🚀 app controller, sessions, rewards, statistics
@@ -256,7 +256,7 @@ PRs welcome! New tower? New slime? It's mostly **data**: add an entry to `www/sr
 
 ## 📜 License
 
-[MIT](LICENSE) © 2026 Jaineil Rana. Slimefall is an **original** game: all towers, enemies, maps, models and code are original creations. The soundtrack is public-domain (CC0) music by the composers named in [CREDITS.md](CREDITS.md) and in the game's settings; three.js is used under the MIT licence. Inspired by the depth of the tower defense genre; not affiliated with any other game.
+[MIT](LICENSE) © 2026 Jaineil Rana. Slimefall is an **original** game: all towers, enemies, maps, models and code are original creations. The music is by Kevin MacLeod (incompetech.com), licensed CC BY 4.0, plus CC0 victory and defeat themes and CC0 sound effects, all credited in [CREDITS.md](CREDITS.md) and in the game's settings; three.js is used under the MIT licence. Inspired by the depth of the tower defense genre; not affiliated with any other game.
 
 <div align="center">
 

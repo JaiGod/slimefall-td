@@ -28,10 +28,11 @@ const DEFENCE = [
   ['nexus', 680, 560, [4]],       // at the foot of the middle runs: chains jump from one to the other
   ['inferno', 680, 120, [4]],     // over the top connector: the lance rakes it end to end
   ['arcane', 440, 290, [4]],      // lobs shells over the first hairpin
+  ['suntemple', 1040, 470, [4]],  // the gold beam sweeps the last bend; fed below so its Radiance shows
   ['roost', 440, 480, [5, 2, 0]], ['prism', 240, 240, [5, 2, 0]], ['star', 920, 620, [5, 2, 0]],
   ['ember', 200, 480, [5, 2, 0]], ['frost', 900, 110, [2, 5, 0]], ['orrery', 940, 340, [5, 2, 0]],
 ];
-const LITE = new Set(['void', 'nexus', 'inferno', 'bastion', 'arcane', 'roost', 'prism']);   // 3D (low): fewer towers, same headline acts
+const LITE = new Set(['suntemple', 'void', 'nexus', 'inferno', 'bastion', 'arcane', 'roost', 'prism']);   // 3D (low): fewer towers, same headline acts
 const WAVES = [30, 60];           // mid-game waves: the whole colourful cast in readable sizes, a boss every twentieth; looped
 const SIEGE_ACTS = ['tempest', 'orbital', 'singularity', 'meltdown'];   // not Meteor Storm: its stacked impact lights wash the whole frame orange
 /**
@@ -54,6 +55,7 @@ export function attractGame(gfx = '3d', still = false) {
     if (lite && !LITE.has(id)) continue;
     const t = g.placeTower(id, ...freeSpot(g, x, y)); if (!t) continue;
     tiers.forEach((n, p) => { for (let i = 0; i < n; i++) { g.cash = 1e12; g.upgrade(t, p); } });
+    if (id === 'suntemple') t.radiance = 1;   // shown fed: a full altar is the temple at its most striking (staging only, like the plot armour below)
   }
   g.wave = WAVES[0] - 1; g.act = { t: 5, i: 0, thin: lite ? 2 : 0 };
   stepAttract(g, 1 / 60);                              // sends the first wave

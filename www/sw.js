@@ -3,7 +3,7 @@
  * with no connection after the first visit (and installs as a PWA).
  * Bump CACHE when releasing to force clients onto the new version.
  */
-const CACHE = 'slimefall-v2.0.0';
+const CACHE = 'slimefall-v2.1.0';
 // App shell: code, styles and the 3D engine — every file under src/, css/ and vendor/. This list is GENERATED:
 // run `node scripts/check-release.mjs --fix` after adding or removing a file (`npm test` fails when it is stale).
 // Models are fetched into the cache in the background after install; music is cached the first time a track plays.
@@ -11,17 +11,20 @@ const SHELL = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './assets/title/backdrop.jpg',
   './src/audio.js', './src/config.js', './src/data/enemies.js', './src/data/heroes.js', './src/data/maps.js', './src/data/meta.js',
   './src/data/towers.js', './src/data/waves.js', './src/game/decor.js', './src/game/game.js', './src/game/particles.js', './src/game/path.js',
-  './src/game/render.js', './src/game/render3d/assets.js', './src/game/render3d/enemies/bosses.js', './src/game/render3d/enemies/geo.js',
-  './src/game/render3d/enemies/materials.js', './src/game/render3d/enemies.js', './src/game/render3d/env/ground.js',
-  './src/game/render3d/env/layout.js', './src/game/render3d/env/props.js', './src/game/render3d/env/terrain.js', './src/game/render3d/env/themes.js',
-  './src/game/render3d/env/util.js', './src/game/render3d/env/weather.js', './src/game/render3d/env.js', './src/game/render3d/fx/batches.js',
-  './src/game/render3d/fx/core.js', './src/game/render3d/fx/effects.js', './src/game/render3d/fx/meshes.js', './src/game/render3d/fx/particles.js',
-  './src/game/render3d/fx/text.js', './src/game/render3d/fx.js', './src/game/render3d/index.js', './src/game/render3d/post.js',
-  './src/game/render3d/towers.js', './src/game/renderer.js', './src/game/systems/abilities.js', './src/game/systems/attacks.js',
-  './src/game/systems/checkpoint.js', './src/game/systems/combat.js', './src/game/systems/common.js', './src/game/systems/economy.js',
-  './src/game/systems/enemies.js', './src/game/systems/towers.js', './src/game/systems/upgrades.js', './src/game/systems/waves.js',
-  './src/game/systems/world.js', './src/main.js', './src/save.js', './src/ui/dom.js', './src/ui/hud.js', './src/ui/menus.js', './src/ui/rewards.js',
-  './src/ui/titlescene.js', './src/ui/towerpanel.js', './src/ui/waveinfo.js', './src/util.js', './css/game.css', './css/style.css', './css/title.css',
+  './src/game/render.js', './src/game/render2d/carriers.js', './src/game/render2d/fx.js', './src/game/render2d/ground.js',
+  './src/game/render2d/slimes.js', './src/game/render2d/sprites.js', './src/game/render2d/towers.js', './src/game/render3d/assets.js',
+  './src/game/render3d/enemies/bosses.js', './src/game/render3d/enemies/geo.js', './src/game/render3d/enemies/materials.js',
+  './src/game/render3d/enemies.js', './src/game/render3d/env/ground.js', './src/game/render3d/env/layout.js', './src/game/render3d/env/props.js',
+  './src/game/render3d/env/terrain.js', './src/game/render3d/env/themes.js', './src/game/render3d/env/util.js', './src/game/render3d/env/weather.js',
+  './src/game/render3d/env.js', './src/game/render3d/explore/avatar.js', './src/game/render3d/explore/index.js', './src/game/render3d/explore/sky.js',
+  './src/game/render3d/fx/batches.js', './src/game/render3d/fx/core.js', './src/game/render3d/fx/effects.js', './src/game/render3d/fx/meshes.js',
+  './src/game/render3d/fx/particles.js', './src/game/render3d/fx/text.js', './src/game/render3d/fx.js', './src/game/render3d/index.js',
+  './src/game/render3d/post.js', './src/game/render3d/towers.js', './src/game/renderer.js', './src/game/systems/abilities.js',
+  './src/game/systems/attacks.js', './src/game/systems/checkpoint.js', './src/game/systems/combat.js', './src/game/systems/common.js',
+  './src/game/systems/economy.js', './src/game/systems/enemies.js', './src/game/systems/temple.js', './src/game/systems/towers.js',
+  './src/game/systems/upgrades.js', './src/game/systems/waves.js', './src/game/systems/world.js', './src/main.js', './src/save.js', './src/ui/dom.js',
+  './src/ui/explore.js', './src/ui/hud.js', './src/ui/menus.js', './src/ui/rewards.js', './src/ui/titlescene.js', './src/ui/towerpanel.js',
+  './src/ui/waveinfo.js', './src/util.js', './css/explore.css', './css/game.css', './css/style.css', './css/title.css',
   './vendor/three/environments/RoomEnvironment.js', './vendor/three/loaders/GLTFLoader.js', './vendor/three/meshopt_decoder.module.js',
   './vendor/three/postprocessing/EffectComposer.js', './vendor/three/postprocessing/MaskPass.js', './vendor/three/postprocessing/OutputPass.js',
   './vendor/three/postprocessing/Pass.js', './vendor/three/postprocessing/RenderPass.js', './vendor/three/postprocessing/ShaderPass.js',
@@ -35,10 +38,13 @@ self.addEventListener('activate', (e) => {
   warmModels(); // not awaited: the game is playable at once, the models arrive behind it
 });
 
-/** Fetch every 3D model into the cache, a few at a time, so towers and scenery the player has not met yet still appear offline. */
+/** Fetch every 3D model and 2D sprite atlas into the cache, a few at a time, so towers and scenery the player has not met yet still appear offline. */
 async function warmModels() {
   try {
     const cache = await caches.open(CACHE), list = (await (await fetch('./assets/models/manifest.json')).json()).files.map((f) => './assets/models/' + f);
+    // Classic 2D's sprite atlases too, so the top-down view is complete offline (index.json lists one atlas per model)
+    const sprites = await (await fetch('./assets/sprites/index.json')).json().catch(() => null);
+    if (sprites) { await cache.add('./assets/sprites/index.json').catch(() => {}); for (const m of Object.values(sprites.models || {})) if (m.file) list.push('./assets/sprites/' + m.file); }
     let i = 0;
     const next = async () => { while (i < list.length) { const url = list[i++]; if (!(await cache.match(url))) await cache.add(url).catch(() => {}); } };
     await Promise.all([next(), next(), next()]);

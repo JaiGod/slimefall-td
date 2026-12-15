@@ -1,5 +1,31 @@
 # 📝 Changelog
 
+## v2.1.0 (unreleased) ⚖️ Fair fights
+Balance measured instead of guessed (docs/BALANCING.md), a new siege tower, and a bug sweep.
+
+### New
+- **☀️ Sun God Temple**, a sixth siege tower: a stepped temple whose sun beam burns a line through the road (fire that even fire-immune slimes feel), with sun-fire on the road (Mk III), a solar Corona (Mk IV), sun strikes and the **Wrath of the Sun** ability (Mk V). **Offer towers on its altar**: pick them in the tower panel or by tapping them on the field, confirm, and they are consumed for good to raise its Radiance (up to double damage and beam speed). Fed, it is the second-strongest tower in the game; unfed it is merely good.
+- **Balance tools**: `node scripts/audit.mjs` measures every tower at every build against six standard waves; `node scripts/simulate.mjs 8 normal --pro` plays with a competent-player bot.
+- Settings → View: Top-down or Walk.
+- The wave scouting sheet shows the coming boss's HP.
+
+### Changed — balance
+- **Slimes are tougher, and difficulty finally matters.** Difficulty HP now applies to every slime layer (before, Thorn and Chaos had the same layered slimes as Bloom), and HP grows a little every wave after 12, faster than the income that pays for towers. Bosses have their own HP setting per difficulty; the first Chrono Slime bursts into Crystals instead of three Gloop Titans.
+- **Overpowered towers fixed at the root**: Bladewheel blades (and minions) no longer strip every layer of a slime in one pass; burn and poison no longer pass into child layers; a splash shot bursts once instead of once per point of pierce; support "+damage" can at most double a tower's own damage per hit; only the best Bank hive pays interest. Bladewheel and Quartz Golem can no longer hit flying slimes (as documented).
+- Numbers: about 40 upgrades re-tuned from the audit (Bladewheel, Venom Bloom, Gravity Well, Ember Shrine, Arcane Orrery and the strongest tier-5 paths down; Tesla Totem, Hawk Sniper, Shadow Lantern, Railgun Bastion, Arcane Obliterator and Inferno Forge Mk IV–V up; Void Annihilator Mk V stays the strongest tower). Details in docs/BALANCING.md.
+
+### Changed — interface
+- The ability bar shows one button per kind of ability (with a ×N badge that fires the next ready one), so it stays a single row.
+- The 3D view uses the whole play area instead of a letterboxed 16:9 box.
+
+### Fixed
+- Regenerating slimes lost their HP scaling, endless speed and the Hyper Slimes modifier when they regrew a layer.
+- "Continue" forgot the leaks of the saved game (a later win could count as flawless) and dealt slimes to different roads; a checkpoint that names a removed hero, fusion or weather no longer crashes.
+- Fusing two towers left their webs and mushrooms on the road.
+- Co-op: Bank interest paid on player 1's wallet for player 2's hives.
+- Challenge editor: an empty number field started the game with NaN cash or lives; "Max tier 0" allowed every tier.
+- A damaged or hand-edited save with a missing settings, quests or records block no longer breaks the menus.
+
 ## v2.0.0 (2026-12-14) 🏰 The 3D overhaul
 The whole game moves into a real 3D world. Saves from 1.0 carry over (profile schema 3 → 4).
 

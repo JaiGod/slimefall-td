@@ -4,7 +4,11 @@
  * sensible upgrade plans (main path to 4, secondary to 2), uses abilities on
  * bosses, then plays until it wins or loses.
  *
- *   node scripts/simulate.mjs [games=8] [difficulty=normal]
+ *   node scripts/simulate.mjs [games=8] [difficulty=normal] [--pro] [--no-drill]
+ *
+ * --pro plays with the competent-player bot (scripts/bot.mjs) instead: it reads the tower audit's value table, places
+ * for coverage, keeps detection and anti-air up, prepares for bosses and fires abilities. Use it for difficulty
+ * targets (docs/BALANCING.md); the default bot is the old, deliberately weak one, kept because it is fast and stable.
  *
  * Use it as a regression test: if a change shifts the waves the bot reaches by a
  * lot, balance has moved. It also catches crashes across every map.
@@ -20,9 +24,11 @@ import { TOWERS } from '../www/src/data/towers.js';
 import { TOWER_MAP } from '../www/src/data/towers.js';
 import { FX_CAP } from '../www/src/config.js';
 import { mulberry32 } from '../www/src/util.js';
+import { ProBot } from './bot.mjs';
 
-const N = +process.argv[2] || 8, DIFF = process.argv[3] || 'normal';
-const SIEGE = ['arcane', 'nexus', 'inferno', 'bastion', 'void'];
+const ARGS = process.argv.slice(2).filter((a) => !a.startsWith('--')), PRO = process.argv.includes('--pro'), DRILL = !process.argv.includes('--no-drill');
+const N = +ARGS[0] || 8, DIFF = ARGS[1] || 'normal';
+const SIEGE = ['arcane', 'nexus', 'inferno', 'bastion', 'void', 'suntemple'];
 const ROSTER = ['pebble', 'thorn', 'beetle', 'crab', 'tesla', 'ember', 'hawk', 'mole', 'prism', 'rail', 'star', 'roost', 'orrery', 'blade', 'lantern', 'frost', 'beacon', 'hive', ...SIEGE];
 /** Flyers first appear one wave after this; trap layers and summoners cannot touch them, so those stay on the road. */
 const AIR_FROM = UNLOCK_WAVE[Object.keys(ENEMIES).find((k) => ENEMIES[k].fly)] - 1, GROUND_ONLY = ['trap', 'summon', 'farm'];
@@ -34,6 +40,7 @@ for (let gi = 0; gi < N; gi++) {
   const g = new Game({ mapId: map.id, diff: DIFF, mode: 'campaign', seed: 42 + gi }, null, {});
   const t0 = Date.now();
   try {
+    if (PRO) { new ProBot(g, gi).play(); throw 'done'; }
     if (g.cash - g.heroCost('mossa') >= 250) g.placeHero('mossa', ...spot(g, r));
     const plan = new Map(); // tower -> [main, second]
     let built = 0;
@@ -68,15 +75,20 @@ for (let gi = 0; gi < N; gi++) {
       g.step(1 / 60);
       if (g.boss || g.enemies.length > 120) for (const t of g.towers) for (const a of t.abilities) if (t.abilityCds[a.name] <= 0) g.useAbility(t, a);
     }
+    report();
+  } catch (e) {
+    if (e === 'done') { report(); continue; }
+    console.error('CRASH on', map.id, 'wave', g.wave, e); process.exitCode = 1; break;
+  }
+  function report() {
     const siege = g.towers.filter((t) => t.def.levels), all = g.towers.reduce((a, t) => a + t.dmgDone, 0) || 1;
     results.push({ map: map.id, diff: DIFF, wave: g.wave, won: g.won, towers: g.towers.length, lives: Math.floor(g.lives),
       siege: siege.map((t) => `${t.def.id}${t.vis}`).join(' ') || '-', 'siege dmg': Math.round(100 * siege.reduce((a, t) => a + t.dmgDone, 0) / all) + '%', ms: Date.now() - t0 });
-  } catch (e) {
-    console.error('CRASH on', map.id, 'wave', g.wave, e); process.exitCode = 1; break;
   }
 }
 console.table(results);
-if (!process.exitCode) siegeDrill();
+if (PRO) console.log(`${DIFF} (competent bot): won ${results.filter((r) => r.won).length} of ${results.length}, average wave ${(results.reduce((a, r) => a + r.wave, 0) / results.length).toFixed(1)}`);
+if (!process.exitCode && DRILL) siegeDrill();
 
 /** Data rules the engine relies on but cannot enforce: fail fast when someone edits data/*.js into an inconsistent state. */
 function dataCheck() {
@@ -113,10 +125,21 @@ function siegeDrill() {
         const t = g.placeTower(id, x, y);
         for (let i = 0; i < mk; i++) if (!g.upgrade(t, 0)) throw new Error('upgrade refused');
         if (t.vis !== mk + 1) throw new Error(`vis ${t.vis} at Mk ${mk + 1}`);
+        if (g.isTemple(t)) { // the altar: offer two towers built beside it, check Radiance, the fx event and that nothing is refunded
+          const fed = [];
+          for (let k = 0; k < 40 && fed.length < 2; k++) { const a = r() * Math.PI * 2, d = 45 + r() * 90, v = g.placeTower('pebble', x + Math.cos(a) * d, y + Math.sin(a) * d); if (v) { g.upgrade(v, 0); fed.push(v); } }
+          const cash0 = g.cash, cands = g.offeringsFor(t).map((o) => o.t);
+          if (fed.some((v) => !cands.includes(v))) throw new Error('a tower beside the temple cannot be offered');
+          g.fx.length = 0;
+          if (g.sacrifice(t, fed) !== fed.length) throw new Error('sacrifice refused');
+          if (!(t.radiance > 0) || g.towers.some((v) => fed.includes(v)) || g.cash !== cash0) throw new Error(`sacrifice: radiance ${t.radiance}, towers left ${g.towers.length}, cash ${g.cash - cash0}`);
+          if (g.fx.filter((e) => e.type === 'sacrifice').length !== fed.length) throw new Error('no sacrifice fx event');
+          if (g.sacrifice(t, [t]) !== 0) throw new Error('a temple offered itself');
+        }
         // checkpoint round trip (def id + tiers)
         const g2 = new Game({ mapId: map.id, diff: 'normal', mode: 'sandbox', seed: 7 }, null, {}); g2.restore(JSON.parse(JSON.stringify(g.serialize())));
         const t2 = g2.towers[0];
-        if (!t2 || t2.def.id !== id || t2.vis !== t.vis || t2.eff.dmg !== t.eff.dmg || t2.abilities.length !== t.abilities.length) throw new Error('checkpoint mismatch');
+        if (!t2 || t2.def.id !== id || t2.vis !== t.vis || t2.eff.dmg !== t.eff.dmg || t2.abilities.length !== t.abilities.length || t2.radiance !== t.radiance) throw new Error('checkpoint mismatch');
         g.waveActive = true; g.spawnT = 0;
         let k = 0; for (const [type, n] of WAVE) for (let i = 0; i < n; i++) g.queue.push({ t: 0.25 * k++, type, pi: 0, flags: {} });
         g.queue.sort((a, b) => b.t - a.t);
@@ -129,7 +152,7 @@ function siegeDrill() {
         const left = g.zones.filter((z) => z.type !== 'staticfield').length;
         if (!(t.dmgDone > 0)) throw new Error('dealt no damage');
         if (maxFx > FX_CAP.step + 30) throw new Error(`${maxFx} visual events in one step`);
-        if (left || t.holes || t.pools || t.beamTo) throw new Error(`left behind: ${left} zones, ${t.holes} holes, ${t.pools} pools, beam ${!!t.beamTo}`);
+        if (left || t.holes || t.pools || t.fires || t.beamTo) throw new Error(`left behind: ${left} zones, ${t.holes} holes, ${t.pools} pools, ${t.fires} sun-fires, beam ${!!t.beamTo}`);
         g.sell(t); g.step(1 / 60);
         if (g.zones.length) throw new Error('zones survive selling the tower');
         row['Mk ' + (mk + 1)] = `${Math.round(t.dmgDone)} dmg · ${g.session.pops} pops`;

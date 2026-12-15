@@ -3,7 +3,8 @@
  * Mixed into Game.prototype by game.js, so `this` is always the Game instance.
  *
  * Ability ids: frenzy, nuke, freeze, cash, meteor, barrage, summon, buff, tsunami,
- * and the siege Mk V abilities meteorstorm (Arcane), tempest (Nexus), meltdown (Inferno), orbital (Bastion), singularity (Void).
+ * and the siege Mk V abilities meteorstorm (Arcane), tempest (Nexus), meltdown (Inferno), orbital (Bastion), singularity (Void),
+ * sunwrath (Sun God Temple).
  */
 import { SHAKE } from '../../config.js';
 
@@ -53,6 +54,7 @@ export class AbilitySystem {
         this.flash = 0.2; break;
       }
       case 'tempest': t.tempestT = a.dur; t.tempestN = 0; this.flash = 0.3; this.fxPush({ type: 'shockwave', x: t.x, y: t.y, r: 500, color: '#fff27a' }, true); break;
+      case 'sunwrath': t.wrathT = a.dur; t.wrathN = 0; t.heat = 1; this.flash = 0.35; this.fxPush({ type: 'shockwave', x: t.x, y: t.y, r: 500, color: '#ffb627' }, true); this.bump(6); break;
       case 'meltdown': t.meltT = a.dur; t.heat = 1; this.rings.push({ x: t.x, y: t.y, r: 10, max: 110, life: 0.5, color: '#ff6a1f' }); this.fxPush({ type: 'shockwave', x: t.x, y: t.y, r: 140, color: '#ff6a1f' }, true); this.bump(5); break;
       case 'orbital': { // Railgun Bastion: a kinetic rod from orbit on the strongest slime
         const e = strongest();

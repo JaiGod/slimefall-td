@@ -1,5 +1,5 @@
 /**
- * towers.js — the full tower roster: 30 towers × 3 paths × 5 tiers = 450 upgrades, plus five SIEGE towers × 4 Marks = 20 (35 towers, 470 upgrades).
+ * towers.js — the full tower roster: 30 towers × 3 paths × 5 tiers = 450 upgrades, plus six SIEGE towers × 4 Marks = 24 (36 towers, 474 upgrades).
  *
  * BASE STATS (all optional depending on `kind`):
  *   kind     proj | beam | aoe | aura | trap | orbit | support | farm | summon | mortar | siegebeam | vortex
@@ -14,7 +14,8 @@
  *   summon:  mHp, mDmg, mSpeed, mMax, mR, mEmoji
  *   mortar:  splash, count (strikes per attack)
  *   status:  slow (0..1), slowT, stun, dot (dps), dotT, knock (px), shred (armor removal)
- *   flags:   detect (sees Phase slimes), ap (armor pierce), boss (+% vs behemoths), crit, critMul
+ *   flags:   detect (sees Phase slimes), ap (armor pierce), boss (+% vs behemoths), crit, critMul,
+ *            ground (aoe / aura / orbit attacks that stay on the ground and cannot reach flying slimes)
  *
  * SIEGE TOWERS (`levels: true`, one `Mark` path of 4 upgrades = Mk I…V) add:
  *   mortar:    echo (second detonation, share of damage), shock (stagger seconds, wider shockwave ring),
@@ -27,6 +28,11 @@
  *              beams (targets held at once), pool (seconds between molten pools), poolR, poolLife, lance (line pierce share)
  *   vortex:    rate = seconds between singularities, holes (max open), holeR (crush core), pullR, pull (px/s),
  *              holeLife, crushRate, implode (collapse blast, damage multiple), execute (HP share)
+ *   solar:     (Sun God Temple) a line beam through the target: pierce, lineW, pure (ignores fire immunity); altarR (offering radius), offerCap
+ *              (Radiance points for full radiance), radMax (damage bonus at full radiance), sunfire (zone share of damage),
+ *              sunfireR, flare (seconds between Corona flares), flareR, flareMul, strikeEvery (sun strike every Nth beam),
+ *              (radiance R 0..1 multiplies damage and beam speed by 1 + radMax × R and adds up to +12 pierce, +6 beam width)
+ *              strikeMul, strikeR
  *   aim: default targeting mode for a new tower (e.g. 'strong'); boss may be negative (weak against behemoths).
  *   Stat names must not end in a capital X — that suffix means "multiply" in upgrade mods.
  *
@@ -40,12 +46,12 @@ export const TOWERS = [
   // ───────────────────────────── PRIMARY ─────────────────────────────
   { id: 'pebble', name: 'Pebble Slinger', emoji: '🪨', color: '#a07850', cat: 'primary', cost: 200,
     desc: 'A trusty sling that hurls sharp pebbles. Cheap, flexible, beloved.',
-    kind: 'proj', range: 135, rate: 0.95, dmg: 1, pierce: 2, speed: 560, dtype: 'sharp',
+    kind: 'proj', range: 135, rate: 0.8, dmg: 1, pierce: 2, speed: 560, dtype: 'sharp',
     paths: [
       P('Precision', [['Sharper Stones', 140, { pierce: 1 }], ['Razor Shards', 220, { pierce: 2, dmg: 1 }], ['Flint Fury', 450, { rateX: 0.7, pierce: 2 }],
-        ['Obsidian Barrage', 3200, { count: 2, spread: 22, rateX: 0.6, dmg: 2 }], ['Pebble Monarch', 18000, { count: 3, dmg: 6, pierce: 10, rateX: 0.5, ap: true, ability: { id: 'frenzy', name: 'Rockslide', cd: 45, dur: 8, x: 0.25 } }, 'Ability: triple attack speed for 8s.']]),
+        ['Obsidian Barrage', 3200, { count: 1, spread: 22, rateX: 0.6, dmg: 2 }], ['Pebble Monarch', 18000, { count: 1, dmg: 2, pierce: 6, rateX: 0.8, ap: true, ability: { id: 'frenzy', name: 'Rockslide', cd: 45, dur: 8, x: 0.25 } }, 'Ability: triple attack speed for 8s.']]),
       P('Reach', [['Long Sling', 100, { rangeX: 1.25 }], ['Eagle Eye', 180, { rangeX: 1.15, detect: true }], ['Ricochet Rock', 600, { pierce: 4, speedX: 1.3 }],
-        ['Boulder Toss', 1700, { dmg: 3, splash: 34, dtype: 'blast', pr: 4 }], ['Avalanche', 9500, { dmg: 12, splash: 30, rateX: 0.6, boss: 0.5 }]]),
+        ['Boulder Toss', 1700, { dmg: 2, splash: 34, dtype: 'blast', pr: 4 }], ['Avalanche', 9500, { dmg: 3, splash: 18, rateX: 0.65, boss: 0.5 }]]),
       P('Volley', [['Twin Pouch', 250, { count: 1, spread: 12 }], ['Triple Pouch', 400, { count: 1 }], ['Homing Pebbles', 900, { homing: true, speedX: 1.2 }],
         ['Crystal Shot', 2800, { ap: true, dmg: 2, dtype: 'magic' }], ['Meteor Shower', 14000, { count: 4, dmg: 5, rateX: 0.55, spread: 40 }]]),
     ] },
@@ -55,7 +61,7 @@ export const TOWERS = [
     kind: 'proj', radial: true, count: 8, range: 95, rate: 1.4, dmg: 1, pierce: 1, speed: 420, dtype: 'sharp', pr: 3,
     paths: [
       P('Bramble', [['Quick Bloom', 150, { rateX: 0.8 }], ['Faster Bloom', 300, { rateX: 0.8 }], ['Thorn Storm', 700, { count: 8, rateX: 0.85 }],
-        ['Blade Bramble', 2600, { dmg: 2, pierce: 2, rateX: 0.7 }], ['Endless Thicket', 16000, { count: 16, rateX: 0.4, dmg: 3, ability: { id: 'frenzy', name: 'Overgrow', cd: 40, dur: 6, x: 0.2 } }]]),
+        ['Blade Bramble', 2600, { dmg: 2, pierce: 2, rateX: 0.7 }], ['Endless Thicket', 16000, { count: 8, rateX: 0.55, dmg: 1.5, ability: { id: 'frenzy', name: 'Overgrow', cd: 40, dur: 6, x: 0.2 } }]]),
       P('Reach', [['Long Thorns', 110, { rangeX: 1.2 }], ['Barbed Tips', 260, { pierce: 1 }], ['Hot Thorns', 600, { dtype: 'fire', dot: 1, dotT: 2, pierce: 1 }],
         ['Inferno Ring', 3500, { kind: 'aoe', dmg: 3, pierce: 60, rateX: 0.6, dtype: 'fire', dot: 3, dotT: 3 }], ['Sunflare Core', 19000, { dmg: 10, pierce: 200, rangeX: 1.4, dot: 10, boss: 0.4 }]]),
       P('Barbs', [['More Thorns', 120, { count: 2 }], ['Even More', 220, { count: 2 }], ['Poison Barbs', 650, { dtype: 'poison', dot: 1, dotT: 3 }],
@@ -66,12 +72,12 @@ export const TOWERS = [
     desc: 'Throws a spinning shell that curves out and comes back.',
     kind: 'proj', returning: true, range: 150, rate: 1.1, dmg: 1, pierce: 5, speed: 380, dtype: 'sharp', pr: 7, shape: 'disc',
     paths: [
-      P('Spin', [['Spikier Shell', 180, { pierce: 3 }], ['Faster Spin', 250, { rateX: 0.8, speedX: 1.2 }], ['Glaive Shell', 900, { dmg: 2, pierce: 6 }],
-        ['Twin Glaives', 2700, { count: 1, spread: 30, rateX: 0.8 }], ['Shell Tempest', 15000, { count: 3, dmg: 6, pierce: 20, rateX: 0.5, ap: true }]]),
+      P('Spin', [['Spikier Shell', 180, { pierce: 3 }], ['Faster Spin', 250, { rateX: 0.8, speedX: 1.2 }], ['Glaive Shell', 900, { dmg: 2, pierce: 4 }],
+        ['Twin Glaives', 2700, { count: 1, spread: 30, rateX: 0.8 }], ['Shell Tempest', 15000, { count: 2, dmg: 2, pierce: 8, rateX: 0.65, ap: true }]]),
       P('Arc', [['Wide Throw', 120, { rangeX: 1.2 }], ['Hunter Shell', 300, { homing: true }], ['Red Hot Shell', 700, { dtype: 'fire', dot: 1, dotT: 2 }],
-        ['Kinetic Charge', 3000, { stun: 0.4, dmg: 4, boss: 0.5 }], ['Comet Carapace', 13500, { dmg: 18, speedX: 1.4, boss: 1 }]]),
-      P('Swarm', [['Quick Hands', 150, { rateX: 0.85 }], ['Double Catch', 380, { rateX: 0.75 }], ['Bounce Shell', 1100, { pierce: 10 }],
-        ['Beetle Squadron', 4200, { count: 2, spread: 60, dmg: 2 }], ['Beetle Queen', 21000, { count: 4, spread: 90, dmg: 6, rateX: 0.5, ability: { id: 'barrage', name: 'Swarm Call', cd: 50, n: 40, dmg: 30 } }]]),
+        ['Kinetic Charge', 3000, { stun: 0.4, dmg: 4, boss: 0.5 }], ['Comet Carapace', 13500, { dmg: 7, speedX: 1.4, boss: 1 }]]),
+      P('Swarm', [['Quick Hands', 150, { rateX: 0.85 }], ['Double Catch', 380, { rateX: 0.75 }], ['Bounce Shell', 1100, { pierce: 6 }],
+        ['Beetle Squadron', 4200, { count: 2, spread: 60, dmg: 2 }], ['Beetle Queen', 21000, { count: 3, spread: 90, dmg: 2, rateX: 0.5, ability: { id: 'barrage', name: 'Swarm Call', cd: 50, n: 40, dmg: 30 } }]]),
     ] },
 
   { id: 'crab', name: 'Cannon Crab', emoji: '🦀', color: '#e2553a', cat: 'primary', cost: 520,
@@ -115,8 +121,8 @@ export const TOWERS = [
     desc: 'Hurls fireballs that set slimes ablaze.',
     kind: 'proj', range: 140, rate: 1.1, dmg: 1, pierce: 3, speed: 400, dtype: 'fire', dot: 1, dotT: 3, pr: 6, shape: 'fireball',
     paths: [
-      P('Blaze', [['Hotter Coals', 200, { dot: 1 }], ['Wildfire', 400, { splash: 30 }], ['Dragon Breath', 1400, { kind: 'aoe', rate: 0.2, pierce: 30, range: 110, dmg: 1, cone: true }],
-        ['Inferno Shrine', 4500, { dot: 6, dmg: 3, pierce: 20 }], ['Phoenix Altar', 24000, { dot: 25, dmg: 10, ability: { id: 'meteor', name: 'Phoenix Dive', cd: 45, dmg: 1500, r: 140 } }]]),
+      P('Blaze', [['Hotter Coals', 200, { dot: 1 }], ['Wildfire', 400, { splash: 30 }], ['Dragon Breath', 1400, { kind: 'aoe', rate: 0.2, pierce: 15, range: 110, dmg: 1, cone: true }],
+        ['Inferno Shrine', 4500, { dot: 4, dmg: 2, pierce: 12 }], ['Phoenix Altar', 24000, { dot: 25, dmg: 10, ability: { id: 'meteor', name: 'Phoenix Dive', cd: 45, dmg: 1500, r: 140 } }]]),
       P('Kindle', [['Quick Kindle', 150, { rateX: 0.8 }], ['Twin Flames', 350, { count: 1, spread: 15 }], ['Heat Seekers', 1000, { homing: true, rangeX: 1.2 }],
         ['Flame Volley', 3300, { count: 2, rateX: 0.7 }], ['Solar Flare', 14000, { count: 4, dmg: 6, pierce: 10, rateX: 0.6 }]]),
       P('Ritual', [['Ember Sight', 160, { detect: true }], ['Cinder Shield', 300, { buffDmg: 0.5 }], ['Lava Burst', 1600, { splash: 50, dmg: 2, ap: true }],
@@ -125,10 +131,10 @@ export const TOWERS = [
 
   { id: 'tesla', name: 'Tesla Totem', emoji: '⚡', color: '#ffe14d', cat: 'elemental', cost: 650,
     desc: 'Lightning arcs between multiple slimes at once.',
-    kind: 'beam', range: 130, rate: 1.2, dmg: 1, chain: 4, chainR: 85, dtype: 'energy',
+    kind: 'beam', range: 130, rate: 0.75, dmg: 1, chain: 5, chainR: 85, dtype: 'energy',
     paths: [
       P('Overload', [['Higher Voltage', 300, { dmg: 1 }], ['Static Field', 500, { chain: 2, stun: 0.15 }], ['Ball Lightning', 1600, { chain: 6, chainR: 20 }],
-        ['Thunder Totem', 5200, { dmg: 5, chain: 10, boss: 0.5 }], ['Storm Sovereign', 28000, { dmg: 18, chain: 25, rateX: 0.5, ability: { id: 'nuke', name: 'Skyfall', cd: 55, dmg: 250 } }]]),
+        ['Thunder Totem', 5200, { dmg: 5, chain: 10, boss: 0.5 }], ['Storm Sovereign', 28000, { dmg: 14, chain: 16, rateX: 0.5, ability: { id: 'nuke', name: 'Skyfall', cd: 55, dmg: 250 } }]]),
       P('Capacitor', [['Fast Discharge', 220, { rateX: 0.8 }], ['Double Strike', 450, { rateX: 0.75 }], ['Ion Radar', 900, { detect: true, rangeX: 1.2 }],
         ['Plasma Arc', 3600, { ap: true, dmg: 3, rateX: 0.7 }], ['Railstorm', 16000, { rateX: 0.35, dmg: 6 }]]),
       P('Grid', [['Copper Coil', 180, { rangeX: 1.15 }], ['Conductive', 400, { buffRate: 0.08 }], ['Arc Network', 1400, { chainR: 40, chain: 3 }],
@@ -171,11 +177,11 @@ export const TOWERS = [
         ['Shear Storm', 3600, { dmg: 4, ap: true, rateX: 0.7 }], ['Tempest Blades', 17000, { dmg: 12, pierce: 60, rateX: 0.5 }]]),
     ] },
 
-  { id: 'venom', name: 'Venom Bloom', emoji: '🌺', color: '#c13584', cat: 'elemental', cost: 500,
+  { id: 'venom', name: 'Venom Bloom', emoji: '🌺', color: '#c13584', cat: 'elemental', cost: 550,
     desc: 'A poisonous flower whose aura melts slimes over time.',
-    kind: 'aura', range: 80, rate: 0.5, dmg: 0, dtype: 'poison', dot: 1, dotT: 2, pierce: 30,
+    kind: 'aura', range: 80, rate: 0.5, dmg: 0, dtype: 'poison', dot: 1, dotT: 2, pierce: 12,
     paths: [
-      P('Toxin', [['Bitter Pollen', 220, { dot: 1 }], ['Nightshade', 450, { dot: 1, dotT: 1 }], ['Corrosion', 1400, { shred: 1, ap: true }],
+      P('Toxin', [['Bitter Pollen', 220, { dot: 0.5 }], ['Nightshade', 450, { dot: 1, dotT: 1 }], ['Corrosion', 1400, { shred: 1, ap: true }],
         ['Deathcap', 4600, { dot: 6, boss: 1 }], ['Plague Rose', 23000, { dot: 30, pierce: 200, boss: 2 }]]),
       P('Spores', [['Wide Petals', 160, { rangeX: 1.2 }], ['Spore Cloud', 380, { rangeX: 1.2, slow: 0.2, slowT: 0.6 }], ['Seeker Spores', 1200, { detect: true }],
         ['Garden of Rot', 4100, { rangeX: 1.4, pierce: 60 }], ['Endless Bloom', 18000, { rangeX: 1.4, dot: 10, ability: { id: 'nuke', name: 'Pollen Burst', cd: 50, dmg: 120 } }]]),
@@ -186,10 +192,10 @@ export const TOWERS = [
   // ───────────────────────────── PRECISION ─────────────────────────────
   { id: 'hawk', name: 'Hawk Sniper', emoji: '🦅', color: '#8b5e3c', cat: 'precision', cost: 400,
     desc: 'Strikes any slime on the map with pinpoint accuracy.',
-    kind: 'beam', range: 9999, rate: 1.7, dmg: 2, pierce: 1, dtype: 'sharp', detect: false, sniper: true,
+    kind: 'beam', range: 9999, rate: 1.4, dmg: 2, pierce: 1, dtype: 'sharp', detect: false, sniper: true,
     paths: [
-      P('Talon', [['Sharp Talons', 300, { dmg: 2 }], ['Steel Talons', 600, { dmg: 3, ap: true }], ['Headhunter', 2200, { dmg: 8, boss: 1 }],
-        ['Death Dive', 6000, { dmg: 25, boss: 1 }], ['Sky Executioner', 30000, { dmg: 90, boss: 2, ability: { id: 'nuke', name: 'Executioner', cd: 60, dmg: 4000, single: true } }]]),
+      P('Talon', [['Sharp Talons', 300, { dmg: 2 }], ['Steel Talons', 600, { dmg: 3, ap: true }], ['Headhunter', 2200, { dmg: 8, boss: 1, rateX: 0.85 }],
+        ['Death Dive', 6000, { dmg: 25, boss: 1 }], ['Sky Executioner', 30000, { dmg: 90, boss: 2, rateX: 0.6, ability: { id: 'nuke', name: 'Executioner', cd: 60, dmg: 4000, single: true } }]]),
       P('Wing', [['Swift Wings', 250, { rateX: 0.75 }], ['Night Vision', 400, { detect: true }], ['Shrapnel Feathers', 1500, { frag: 6 }],
         ['Hawk Flock', 5000, { rateX: 0.4 }], ['Storm Raptor', 19000, { rateX: 0.4, dmg: 6, frag: 6 }]]),
       P('Command', [['Spotter', 200, { buffRange: 0.08 }], ['Supply Drop', 600, { income: 120 }], ['Eagle Nest', 1600, { income: 250, grantDetect: true }],
@@ -203,7 +209,7 @@ export const TOWERS = [
       P('Slug', [['Tungsten Slugs', 400, { dmg: 2 }], ['Depleted Core', 700, { dmg: 3, pierce: 8 }], ['Collider', 2400, { dmg: 10, boss: 1 }],
         ['Mass Driver', 7000, { dmg: 30, pierce: 30 }], ['Orbital Rail', 34000, { dmg: 120, pierce: 100, boss: 2 }]]),
       P('Cycle', [['Coolant', 300, { rateX: 0.8 }], ['Capacitor Bank', 600, { rateX: 0.75 }], ['Burst Fire', 1900, { count: 2, spread: 4 }],
-        ['Gatling Rail', 6000, { rateX: 0.35, dmg: 1 }], ['Infinite Rail', 26000, { rateX: 0.4, count: 2, dmg: 6, ability: { id: 'frenzy', name: 'Redline', cd: 45, dur: 6, x: 0.25 } }]]),
+        ['Gatling Rail', 6000, { rateX: 0.35, dmg: 1 }], ['Infinite Rail', 26000, { rateX: 0.5, count: 1, dmg: 4, ability: { id: 'frenzy', name: 'Redline', cd: 45, dur: 6, x: 0.25 } }]]),
       P('Sensor', [['Scope', 250, { rangeX: 1.25 }], ['Thermal Scope', 450, { detect: true }], ['Marked Target', 1600, { crit: 0.2, critMul: 3 }],
         ['Shatter Rounds', 4500, { shred: 3, splash: 30 }], ['Godslayer', 22000, { crit: 0.3, critMul: 8, boss: 1.5 }]]),
     ] },
@@ -215,7 +221,7 @@ export const TOWERS = [
       P('Shells', [['Bigger Shells', 300, { splash: 15 }], ['Heavy Shells', 500, { dmg: 2 }], ['Burning Mud', 1500, { dtype: 'fire', dot: 2, dotT: 3 }],
         ['Earthquake', 5000, { dmg: 8, stun: 0.4, splash: 20 }], ['Tectonic Mole', 26000, { dmg: 40, splash: 40, boss: 1.5, ability: { id: 'meteor', name: 'Tectonic Slam', cd: 50, dmg: 2500, r: 180 } }]]),
       P('Barrage', [['Fast Loader', 250, { rateX: 0.8 }], ['Twin Mortar', 550, { count: 1 }], ['Shrapnel Mud', 1400, { frag: 6 }],
-        ['Artillery Line', 4200, { count: 2, rateX: 0.7 }], ['Bombardier', 18000, { count: 4, rateX: 0.6, dmg: 6 }]]),
+        ['Artillery Line', 4200, { count: 2, rateX: 0.7 }], ['Bombardier', 18000, { count: 2, rateX: 0.65, dmg: 4 }]]),
       P('Burrow', [['Tremor Sense', 200, { detect: true }], ['Deep Shells', 450, { ap: true, dmg: 1 }], ['Seismic Mines', 1300, { stun: 0.3 }],
         ['Burrow Network', 4000, { rangeX: 2.5 }], ['Core Driller', 20000, { dmg: 25, ap: true, boss: 1, splash: 30 }]]),
     ] },
@@ -227,17 +233,17 @@ export const TOWERS = [
       P('Nova', [['Brighter Stars', 400, { dmg: 1 }], ['Red Giants', 700, { splash: 15, dmg: 1 }], ['Supernova', 2200, { dmg: 6, splash: 20 }],
         ['Pulsar', 6500, { stun: 0.4, dmg: 10 }], ['Big Bang', 32000, { dmg: 50, splash: 50, boss: 1, ability: { id: 'nuke', name: 'Big Bang', cd: 70, dmg: 900, ap: true } }]]),
       P('Constellation', [['Twin Stars', 350, { count: 1 }], ['Triangulum', 600, { count: 1 }], ['Orion Rain', 2000, { count: 2, rateX: 0.8 }],
-        ['Meteor Belt', 5800, { count: 4 }], ['Galaxy Engine', 26000, { count: 8, dmg: 10, rateX: 0.6 }]]),
+        ['Meteor Belt', 5800, { count: 4 }], ['Galaxy Engine', 26000, { count: 5, dmg: 6, rateX: 0.65 }]]),
       P('Astrology', [['Star Chart', 250, { rangeX: 1.2 }], ['Lucky Star', 500, { gemChance: 0.002 }], ['Zodiac Aura', 1500, { buffDmg: 1 }],
         ['Cosmic Alignment', 4600, { buffRate: 0.12, buffDmg: 1 }], ['Celestial Throne', 20000, { buffDmg: 3, buffRate: 0.15, buffPierce: 2 }]]),
     ] },
 
   { id: 'lantern', name: 'Shadow Lantern', emoji: '🏮', color: '#ff9f43', cat: 'precision', cost: 550,
     desc: 'Reveals Phase slimes and blasts them with spirit fire.',
-    kind: 'beam', range: 150, rate: 0.9, dmg: 1, pierce: 1, chain: 1, chainR: 70, dtype: 'magic', detect: true,
+    kind: 'beam', range: 150, rate: 0.9, dmg: 2, pierce: 1, chain: 1, chainR: 70, dtype: 'magic', detect: true,
     paths: [
       P('Spirit', [['Wisp Fire', 250, { dmg: 1 }], ['Twin Wisps', 450, { chain: 2 }], ['Soul Burn', 1500, { dot: 2, dotT: 3 }],
-        ['Will-o-Wisps', 4600, { chain: 6, dmg: 4 }], ['Lantern of Souls', 23000, { chain: 12, dmg: 15, rateX: 0.5 }]]),
+        ['Will-o-Wisps', 4600, { chain: 6, dmg: 6 }], ['Lantern of Souls', 23000, { chain: 12, dmg: 20, rateX: 0.5 }]]),
       P('Reveal', [['Brighter Glow', 200, { rangeX: 1.2 }], ['Revealing Light', 500, { grantDetect: true }], ['Dispel', 1700, { strip: true }],
         ['Exorcism', 5000, { dmg: 10, boss: 1, strip: true }], ['Eternal Lantern', 19000, { rangeX: 1.6, buffDmg: 2, ability: { id: 'buff', name: 'Lantern Festival', cd: 60, dur: 10, x: 0.5 } }]]),
       P('Hex', [['Curse', 180, { brittle: 1 }], ['Weakness Hex', 400, { slow: 0.2, slowT: 1 }], ['Doom Mark', 1300, { crit: 0.2, critMul: 5 }],
@@ -257,11 +263,11 @@ export const TOWERS = [
         ['Cluster Mines', 4600, { splash: 20, dmg: 5 }], ['Doom Nest', 21000, { dmg: 40, splash: 30, boss: 1 }]]),
     ] },
 
-  { id: 'blade', name: 'Bladewheel', emoji: '🌀', color: '#64748b', cat: 'trap', cost: 520,
+  { id: 'blade', name: 'Bladewheel', emoji: '🌀', color: '#64748b', cat: 'trap', cost: 600,
     desc: 'Spinning blades orbit the tower and shred anything nearby.',
-    kind: 'orbit', range: 70, blades: 2, orbitR: 55, spin: 3.2, dmg: 1, rate: 0.35, dtype: 'sharp',
+    kind: 'orbit', ground: true, range: 70, blades: 2, orbitR: 55, spin: 3.2, dmg: 1, rate: 0.55, dtype: 'sharp',
     paths: [
-      P('Edge', [['Honed Edges', 250, { dmg: 1 }], ['Serrated', 500, { dmg: 1, ap: true }], ['Buzzsaw', 1600, { dmg: 3, spin: 1.5 }],
+      P('Edge', [['Honed Edges', 450, { dmg: 1 }], ['Serrated', 500, { ap: true, spin: 0.4 }], ['Buzzsaw', 1600, { dmg: 2, spin: 1 }],
         ['Diamond Saw', 5000, { dmg: 10, boss: 1 }], ['Eclipse Wheel', 26000, { dmg: 40, boss: 2, blades: 2 }]]),
       P('Spin', [['Third Blade', 300, { blades: 1 }], ['Fourth Blade', 450, { blades: 1 }], ['Wide Orbit', 1200, { orbitR: 18, range: 18 }],
         ['Blade Storm', 4200, { blades: 4, rateX: 0.7 }], ['Cyclone of Steel', 18000, { blades: 6, dmg: 8, ability: { id: 'frenzy', name: 'Overspin', cd: 40, dur: 8, x: 0.3 } }]]),
@@ -271,7 +277,7 @@ export const TOWERS = [
 
   { id: 'golem', name: 'Quartz Golem', emoji: '🗿', color: '#a1a1aa', cat: 'trap', cost: 750,
     desc: 'A slow but devastating ground-pound that stuns everything nearby.',
-    kind: 'aoe', range: 75, rate: 2.0, dmg: 3, pierce: 40, dtype: 'blast', stun: 0.3, ap: true,
+    kind: 'aoe', ground: true, range: 75, rate: 2.0, dmg: 3, pierce: 40, dtype: 'blast', stun: 0.3, ap: true,
     paths: [
       P('Crush', [['Heavy Fists', 350, { dmg: 2 }], ['Granite Fists', 650, { dmg: 3 }], ['Fault Line', 2000, { dmg: 6, rangeX: 1.2 }],
         ['Mountain Breaker', 6200, { dmg: 25, boss: 1.5 }], ['Titan of Quartz', 30000, { dmg: 100, boss: 2, ability: { id: 'meteor', name: 'Earthshatter', cd: 50, dmg: 3000, r: 200 } }]]),
@@ -283,9 +289,9 @@ export const TOWERS = [
 
   { id: 'gravity', name: 'Gravity Well', emoji: '🕳️', color: '#3f3d56', cat: 'trap', cost: 850,
     desc: 'Warps space: slimes slow to a crawl and get crushed.',
-    kind: 'aura', range: 90, rate: 0.4, dmg: 1, pierce: 25, dtype: 'magic', slow: 0.35, slowT: 0.5,
+    kind: 'aura', range: 90, rate: 0.6, dmg: 1, pierce: 16, dtype: 'magic', slow: 0.35, slowT: 0.7,
     paths: [
-      P('Crush', [['Denser Core', 400, { dmg: 1 }], ['Neutron Core', 700, { dmg: 2, ap: true }], ['Spaghettify', 2100, { shred: 1, dmg: 3 }],
+      P('Crush', [['Denser Core', 400, { dmg: 1 }], ['Neutron Core', 700, { dmg: 1, ap: true }], ['Spaghettify', 2100, { shred: 1, dmg: 2 }],
         ['Event Horizon', 6500, { dmg: 10, boss: 1, bossSlow: true }], ['Black Hole', 32000, { dmg: 40, pierce: 200, ability: { id: 'nuke', name: 'Collapse', cd: 60, dmg: 800, ap: true } }]]),
       P('Warp', [['Wider Pull', 300, { rangeX: 1.2 }], ['Heavy Pull', 600, { slow: 0.2 }], ['Time Dilation', 1900, { slow: 0.15, rangeX: 1.2 }],
         ['Stasis Field', 5200, { stun: 0.15 }], ['Frozen Time', 22000, { slow: 0.2, ability: { id: 'freeze', name: 'Stop Time', cd: 50, dur: 6 } }]]),
@@ -332,7 +338,7 @@ export const TOWERS = [
 
   { id: 'sundial', name: 'Chrono Sundial', emoji: '⏳', color: '#e2b04a', cat: 'support', cost: 900,
     desc: 'Bends time: slimes nearby slow down and towers speed up.',
-    kind: 'aura', range: 120, rate: 0.5, dmg: 0, pierce: 40, dtype: 'magic', slow: 0.2, slowT: 0.6, buffRate: 0.1,
+    kind: 'aura', range: 120, rate: 0.5, dmg: 0, pierce: 16, dtype: 'magic', slow: 0.2, slowT: 0.6, buffRate: 0.1,
     paths: [
       P('Haste', [['Quick Sand', 400, { buffRate: 0.05 }], ['Hourglass', 900, { buffRate: 0.05 }], ['Time Warp', 2800, { buffRate: 0.08 }],
         ['Temporal Rift', 7500, { buffRate: 0.08, buffPierce: 1 }], ['Lord of Time', 34000, { buffRate: 0.1, ability: { id: 'buff', name: 'Haste', cd: 60, dur: 12, x: 0.5 } }]]),
@@ -372,7 +378,7 @@ export const TOWERS = [
     kind: 'proj', range: 160, rate: 0.9, dmg: 1, pierce: 3, speed: 300, dtype: 'magic', homing: true, pr: 6, shape: 'orb',
     paths: [
       P('Arcana', [['Arcane Focus', 350, { dmg: 1 }], ['Mana Bolts', 700, { rateX: 0.7 }], ['Arcane Blast', 2200, { splash: 35, dmg: 2 }],
-        ['Archmage Orrery', 6800, { dmg: 10, count: 2, spread: 30 }], ['Cosmic Arcanist', 32000, { dmg: 35, count: 3, boss: 1, ability: { id: 'nuke', name: 'Arcane Storm', cd: 55, dmg: 600, ap: true } }]]),
+        ['Archmage Orrery', 6800, { dmg: 4, count: 2, spread: 30 }], ['Cosmic Arcanist', 32000, { dmg: 18, count: 2, boss: 1, ability: { id: 'nuke', name: 'Arcane Storm', cd: 55, dmg: 400, ap: true } }]]),
       P('Orbit', [['Moon Orbs', 300, { orbit: true, blades: 1 }], ['Twin Moons', 600, { blades: 1 }], ['Planet Ring', 1800, { blades: 2, dmg: 1 }],
         ['Solar System', 5500, { blades: 4, dmg: 3 }], ['Grand Orrery', 24000, { blades: 6, dmg: 10, rangeX: 1.3 }]]),
       P('Wisdom', [['Third Eye', 200, { detect: true }], ['Mana Shield', 500, { buffPierce: 1 }], ['Spell Echo', 1500, { crit: 0.25, critMul: 3 }],
@@ -398,7 +404,7 @@ export const TOWERS = [
       P('Radiance', [['Inner Light', 300, { dmg: 1 }], ['Halo', 600, { count: 4 }], ['Chi Burst', 2000, { dmg: 3, pierce: 4 }],
         ['Enlightened', 6000, { dmg: 10, count: 4 }], ['Ascended Master', 28000, { dmg: 35, count: 8, ability: { id: 'nuke', name: 'Nirvana', cd: 60, dmg: 700, ap: true } }]]),
       P('Flow', [['Breathing', 250, { rateX: 0.8 }], ['Focus', 500, { rateX: 0.8 }], ['Thousand Palms', 1600, { rateX: 0.6 }],
-        ['Flowing River', 4600, { rateX: 0.6, pierce: 6 }], ['Endless Flow', 21000, { rateX: 0.4, dmg: 8 }]]),
+        ['Flowing River', 4600, { rateX: 0.6, pierce: 6 }], ['Endless Flow', 21000, { rateX: 0.45, dmg: 6 }]]),
       P('Harmony', [['Calm Mind', 220, { buffRange: 0.06 }], ['Peaceful Aura', 450, { slow: 0.25, slowT: 1 }], ['Healing Chant', 1500, { lifeRegen: 1 }],
         ['Monastery', 4400, { lifeRegen: 3, buffRate: 0.08 }], ['Zen Garden', 18000, { lifeRegen: 10, buffRate: 0.12, buffDmg: 2 }]]),
     ] },
@@ -413,15 +419,15 @@ export const TOWERS = [
       P('Mark', [
         ['Wide Bore', 1600, { dmg: 3, splash: 16, knock: 6 }, 'Mk II · A wider bore throws a heavier shell: +3 damage, a larger blast and a harder shove.'],
         ['Echo Charge', 3800, { dmg: 7, echo: 0.6 }, 'Mk III · Every shell detonates twice: a second, wider ring hits for 60% damage.'],
-        ['Concussion Rune', 8500, { dmg: 16, splash: 8, ap: true, shock: 0.6 }, 'Mk IV · A shockwave rolls out past the blast and staggers slimes for 0.6s. Shells now pierce armor.'],
-        ['Cataclysm', 24000, { dmg: 30, rateX: 0.8, meteorEvery: 4, meteorMul: 6, meteorR: 150, ability: { id: 'meteorstorm', name: 'Meteor Storm', cd: 60, n: 8, dur: 3.2, dmg: 450, r: 130 } },
-          'Mk V · Every 4th shot calls a meteor for 6× damage in a huge radius. Ability: Meteor Storm rains 8 meteors on the thickest packs.'],
+        ['Concussion Rune', 8500, { dmg: 32, splash: 8, ap: true, shock: 0.6 }, 'Mk IV · A shockwave rolls out past the blast and staggers slimes for 0.6s. Shells now pierce armor.'],
+        ['Cataclysm', 24000, { dmg: 60, rateX: 0.8, meteorEvery: 3, meteorMul: 6, meteorR: 150, ability: { id: 'meteorstorm', name: 'Meteor Storm', cd: 60, n: 8, dur: 3.2, dmg: 450, r: 130 } },
+          'Mk V · Every 3rd shot calls a meteor for 6× damage in a huge radius. Ability: Meteor Storm rains 8 meteors on the thickest packs.'],
       ]),
     ] },
 
   { id: 'nexus', name: 'Tesla Nexus', emoji: '⛈️', color: '#fff27a', cat: 'siege', cost: 1700, levels: true,
     desc: 'A capacitor spire whose lightning jumps from slime to slime and locks them in place. Thin against armor and single giants.',
-    kind: 'beam', range: 165, rate: 1.0, dmg: 2, chain: 4, chainR: 95, dtype: 'energy', boss: -0.3,
+    kind: 'beam', range: 165, rate: 0.85, dmg: 2, chain: 4, chainR: 95, dtype: 'energy', boss: -0.3,
     paths: [
       P('Mark', [
         ['Twin Capacitors', 1900, { dmg: 2, chain: 3, stun: 0.2 }, 'Mk II · +2 damage, 3 more jumps, and every strike stuns for 0.2s.'],
@@ -439,36 +445,53 @@ export const TOWERS = [
       P('Mark', [
         ['Bellows', 2100, { dmg: 0.4, ramp: 1, rampT: -1.2, dot: 2 }, 'Mk II · Hotter fire: reaches 6× damage instead of 5×, and gets there 30% sooner. Stronger burn.'],
         ['Split Nozzle', 4800, { dmg: 1.0, beams: 1, rangeX: 1.1 }, 'Mk III · The beam splits: a second stream holds the next-toughest slime at 60% power.'],
-        ['Slag Tap', 10500, { dmg: 2.5, dot: 4, pool: 1.2, poolR: 34, poolLife: 4 }, 'Mk IV · Molten slag pools on the road under the target and burns ground slimes that cross it.'],
-        ['Solar Lance', 28000, { dmg: 5.5, rangeX: 1.25, boss: 1, dot: 12, lance: 0.7, ability: { id: 'meltdown', name: 'Meltdown', cd: 60, dur: 8, mul: 2 } },
+        ['Slag Tap', 10500, { dmg: 3.5, dot: 4, pool: 1.2, poolR: 34, poolLife: 4 }, 'Mk IV · Molten slag pools on the road under the target and burns ground slimes that cross it.'],
+        ['Solar Lance', 28000, { dmg: 8, rangeX: 1.25, boss: 1, dot: 12, lance: 0.7, ability: { id: 'meltdown', name: 'Meltdown', cd: 60, dur: 8, mul: 2 } },
           'Mk V · The beam becomes a lance that sears every slime in its line for 70% damage. Ability: Meltdown — instant full heat and double damage for 8s.'],
       ]),
     ] },
 
   { id: 'bastion', name: 'Railgun Bastion', emoji: '🏯', color: '#9aa3b0', cat: 'siege', cost: 2400, levels: true,
     desc: 'A fortress-mounted kinetic cannon. One slug crosses the map and goes through everything in its line — then takes a long time to reload.',
-    kind: 'beam', line: true, rail: true, range: 420, rate: 3.0, dmg: 14, pierce: 30, dtype: 'energy', ap: true, crit: 0.1, critMul: 3, lineW: 10,
+    kind: 'beam', line: true, rail: true, range: 420, rate: 2.4, dmg: 14, pierce: 30, dtype: 'energy', ap: true, crit: 0.1, critMul: 3, lineW: 10,
     paths: [
       P('Mark', [
         ['Rangefinder', 2600, { dmg: 10, rangeX: 1.15, crit: 0.15, critMul: 0.5, detect: true }, 'Mk II · +10 damage and a ranging scope: 25% crits for 3.5×, sees Phase slimes, +15% range.'],
         ['Impact Driver', 5600, { dmg: 16, impact: 0.35, impactR: 40 }, 'Mk III · Every slime the slug passes through bursts in a shockwave that hits its neighbours for 35% damage.'],
-        ['Momentum Rails', 12000, { dmg: 35, pierce: 20, rateX: 0.85, pierceRamp: 0.15, pierceRampCap: 1.5 }, 'Mk IV · The slug gains +15% damage for each slime it has already pierced (up to +150%). Reloads faster.'],
-        ['Skybreaker', 32000, { dmg: 75, pierce: 50, global: true, crit: 0.1, critMul: 1, boss: 1, ability: { id: 'orbital', name: 'Orbital Strike', cd: 70, dmg: 5000, r: 150, delay: 0.9 } },
+        ['Momentum Rails', 12000, { dmg: 70, pierce: 20, rateX: 0.85, pierceRamp: 0.15, pierceRampCap: 1.5 }, 'Mk IV · The slug gains +15% damage for each slime it has already pierced (up to +150%). Reloads faster.'],
+        ['Skybreaker', 32000, { dmg: 220, pierce: 50, global: true, crit: 0.1, critMul: 1, boss: 1, ability: { id: 'orbital', name: 'Orbital Strike', cd: 70, dmg: 5000, r: 150, delay: 0.9 } },
           'Mk V · Global range: the slug crosses the whole field. 35% crits for 4.5×, double damage to behemoths. Ability: Orbital Strike on the strongest slime.'],
       ]),
     ] },
 
   { id: 'void', name: 'Void Annihilator', emoji: '🌌', color: '#b14dff', cat: 'siege', cost: 4800, levels: true,
     desc: 'Tears open miniature black holes on the road that drag slimes together and crush them. Bosses barely notice the pull.',
-    kind: 'vortex', range: 190, rate: 6, dmg: 3, pierce: 60, dtype: 'magic', ap: true, detect: true,
+    kind: 'vortex', range: 190, rate: 6, dmg: 2, pierce: 30, dtype: 'magic', ap: true, detect: true,
     holes: 1, holeR: 46, pullR: 110, pull: 80, holeLife: 3.5, crushRate: 0.25,
     paths: [
       P('Mark', [
-        ['Deep Well', 4200, { dmg: 2, holeR: 14, pullR: 30, pull: 40, holeLife: 0.5 }, 'Mk II · A larger singularity with a much stronger pull that stays open longer.'],
+        ['Deep Well', 4200, { dmg: 2, pierce: 10, holeR: 14, pullR: 30, pull: 40, holeLife: 0.5 }, 'Mk II · A larger singularity with a much stronger pull that stays open longer.'],
         ['Implosion', 9000, { dmg: 4, implode: 8 }, 'Mk III · When a singularity closes it implodes, hitting everything it was holding for 8× crush damage.'],
-        ['Binary Singularity', 17000, { dmg: 7, holes: 1, rateX: 0.55, pull: 30 }, 'Mk IV · Keeps two singularities open at once and opens them almost twice as often.'],
-        ['Event Horizon', 42000, { dmg: 18, holeR: 14, pullR: 30, pull: 50, holeLife: 1, execute: 0.15, ability: { id: 'singularity', name: 'Singularity', cd: 75, dur: 6, r: 120, pullR: 300, pull: 420, mul: 3, implode: 20 } },
+        ['Binary Singularity', 17000, { dmg: 7, pierce: 20, holes: 1, rateX: 0.5, pull: 30 }, 'Mk IV · Keeps two singularities open at once and opens them almost twice as often.'],
+        ['Event Horizon', 42000, { dmg: 34, pierce: 20, holeR: 14, pullR: 30, pull: 50, holeLife: 1, execute: 0.15, ability: { id: 'singularity', name: 'Singularity', cd: 75, dur: 6, r: 120, pullR: 300, pull: 420, mul: 3, implode: 20 } },
           'Mk V · Any non-boss slime in the core below 15% health is erased outright. Ability: Singularity opens a giant black hole on the strongest slime.'],
+      ]),
+    ] },
+
+  // The Sun God Temple: the second-strongest tower in the game (after the Void Annihilator at Mk V) — but only when fed.
+  // Offerings: towers inside `altarR` are sacrificed on its altar (explicit confirmation in the tower panel) and their full
+  // value becomes Radiance points (diminishing returns). Radiance = points / offerCap (each Mark raises the cap);
+  // damage × (1 + radMax × radiance). Rules and numbers: docs/BALANCING.md "Sun God Temple"; carriers: systems/temple.js.
+  { id: 'suntemple', name: 'Sun God Temple', emoji: '☀️', color: '#ffb627', cat: 'siege', cost: 5200, levels: true, aim: 'strong',
+    desc: 'A stepped temple to the sun. Its beam burns a line through the road, and every tower offered on its altar makes it burn brighter, for good. Unfed it is merely good.',
+    kind: 'solar', range: 200, rate: 1.2, dmg: 24, pierce: 8, lineW: 12, dtype: 'fire', pure: true, ap: true, boss: 0.4, altarR: 150, offerCap: 6000, radMax: 1,
+    paths: [
+      P('Mark', [
+        ['Gilded Steps', 6000, { dmg: 16, rangeX: 1.1, rateX: 0.9, detect: true, offerCap: 6000 }, 'Mk II · Gold-faced steps focus the sun: +16 damage, faster beams, +10% range, and the light reveals Phase slimes. The altar holds twice as much.'],
+        ['Altar of Embers', 11000, { dmg: 28, sunfire: 0.4, sunfireR: 38, offerCap: 12000 }, 'Mk III · The beam leaves sun-fire where its target stood, burning ground slimes for 3s. The altar holds more.'],
+        ['Corona', 20000, { dmg: 46, pierce: 4, flare: 3, flareR: 150, flareMul: 2.5, offerCap: 16000 }, 'Mk IV · Every 3s a corona of solar fire bursts from the temple and scorches everything near it.'],
+        ['Sun God Ascendant', 40000, { dmg: 96, pierce: 8, strikeEvery: 3, strikeMul: 4, strikeR: 110, offerCap: 20000, ability: { id: 'sunwrath', name: 'Wrath of the Sun', cd: 70, dur: 6, gap: 0.3, mul: 5, r: 110 } },
+          'Mk V · Every 3rd beam calls a sun strike from the sky. Ability: Wrath of the Sun spears the biggest slimes with sun strikes for 6s.'],
       ]),
     ] },
 ];
@@ -484,7 +507,7 @@ export const CATEGORIES = [
   { id: 'siege', name: 'Siege', emoji: '💥' },
 ];
 
-/** Human readable descriptions auto-generated from upgrade mods (keeps 470 upgrades maintainable). */
+/** Human readable descriptions auto-generated from upgrade mods (keeps 474 upgrades maintainable). */
 const LABELS = {
   dmg: (v) => `${v > 0 ? '+' : ''}${v} damage`, pierce: (v) => `+${v} pierce`, count: (v) => `+${v} projectiles`,
   rateX: (v) => `${Math.round((1 / v - 1) * 100)}% faster attacks`, rangeX: (v) => `+${Math.round((v - 1) * 100)}% range`,
@@ -492,7 +515,7 @@ const LABELS = {
   detect: () => 'detects Phase slimes', ap: () => 'pierces armor', homing: () => 'homing shots', dot: (v) => `+${v} damage over time`,
   slow: (v) => `+${Math.round(v * 100)}% slow`, stun: (v) => `+${v}s stun`, knock: (v) => `+${v} knockback`, chain: (v) => `+${v} chain targets`,
   boss: (v) => `+${Math.round(v * 100)}% vs behemoths`, income: (v) => `+$${v} per wave`, buffRate: (v) => `nearby towers +${Math.round(v * 100)}% attack speed`,
-  buffDmg: (v) => `nearby towers +${v} damage`, buffRange: (v) => `nearby towers +${Math.round(v * 100)}% range`, buffPierce: (v) => `nearby towers +${v} pierce`,
+  buffDmg: (v) => `nearby towers +${v} damage (at most double their own)`, buffRange: (v) => `nearby towers +${Math.round(v * 100)}% range`, buffPierce: (v) => `nearby towers +${v} pierce`,
   grantDetect: () => 'nearby towers detect Phase', shred: (v) => `strips ${v} armor`, crit: (v) => `${Math.round(v * 100)}% crit chance`,
   frag: (v) => `releases ${v} fragments`, cluster: (v) => `${v} cluster bomblets`, blades: (v) => `+${v} orbiting blades`, mHp: (v) => `+${v} minion health`,
   mDmg: (v) => `+${v} minion damage`, mMax: (v) => `+${v} max minions`, trapPierce: (v) => `+${v} trap durability`, trapMax: (v) => `+${v} max traps`,
@@ -503,6 +526,8 @@ const LABELS = {
   fork: (v) => `${v} forked bolts per strike`, field: () => 'standing static field', storm: () => 'sky strikes in range',
   beams: (v) => `+${v} beam`, pool: () => 'leaves molten pools', lance: () => 'beam pierces a whole line', ramp: (v) => `+${v}× peak heat damage`,
   impact: (v) => `impact shockwaves (${Math.round(v * 100)}%)`, pierceRamp: (v) => `+${Math.round(v * 100)}% damage per slime pierced`, global: () => 'global range',
+  sunfire: () => 'leaves sun-fire on the road', flare: (v) => `solar corona every ${v}s`, strikeEvery: (v) => `sun strike every ${v} beams`,
+  offerCap: (v) => `altar holds +$${v.toLocaleString()} of offerings`, radMax: (v) => `+${Math.round(v * 100)}% damage and beam speed at full radiance`,
   holes: (v) => `+${v} singularity`, implode: (v) => `implosion (${v}× damage)`, execute: (v) => `erases non-boss slimes under ${Math.round(v * 100)}% health`, pull: (v) => `+${v} pull`,
 };
 export function describeMods(m) {

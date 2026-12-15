@@ -3,7 +3,7 @@
  * never hard-coded inside engine logic.
  */
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 export const W = 1280;            // logical field width  (32 grid units * 40px)
 export const H = 720;             // logical field height (18 grid units * 40px)
 export const GRID = 40;           // map authoring unit
@@ -27,12 +27,18 @@ export const PULL_RESIST = { boss: 0.1, big: 0.35, fly: 0.5 };
 /** Camera shake (0–16) for the big moments; ordinary hits never shake. */
 export const SHAKE = { heavyHit: 1.5, critBig: 3, rail: 2.5, implosion: 7, meteor: 11, orbital: 14, boss: 16 };
 
-/** Difficulty presets. hpX/speedX scale enemies, costX scales tower prices. */
+/**
+ * Difficulty presets (v2.1, measured with the competent bot — docs/BALANCING.md).
+ *  hpX     HP of every slime layer (2.1: all layers, not only the >1 HP ones)
+ *  hpWave  + this share of HP per wave after wave 12 (the threat keeps growing faster than the pop income)
+ *  bossX   boss HP (replaces hpX for bosses)
+ *  speedX  slime speed · costX tower prices · cash / lives at the start
+ */
 export const DIFFICULTIES = {
-  easy:   { id: 'easy',   name: 'Sprout',  emoji: '🌱', cash: 850, lives: 200, costX: 0.85, endWave: 40,  hpX: 1.0,  speedX: 0.92, gems: 15, xp: 1.0 },
-  normal: { id: 'normal', name: 'Bloom',   emoji: '🌼', cash: 700, lives: 150, costX: 1.0,  endWave: 60,  hpX: 1.0,  speedX: 1.0,  gems: 30, xp: 1.3 },
-  hard:   { id: 'hard',   name: 'Thorn',   emoji: '🌵', cash: 650, lives: 100, costX: 1.08, endWave: 80,  hpX: 1.1,  speedX: 1.06, gems: 55, xp: 1.7 },
-  chaos:  { id: 'chaos',  name: 'Chaos',   emoji: '💀', cash: 650, lives: 25,  costX: 1.2,  endWave: 100, hpX: 1.25, speedX: 1.12, gems: 100, xp: 2.4 },
+  easy:   { id: 'easy',   name: 'Sprout',  emoji: '🌱', cash: 850, lives: 200, costX: 0.85, endWave: 40,  hpX: 0.9,  hpWave: 0.006, bossX: 0.75, speedX: 0.92, gems: 15, xp: 1.0 },
+  normal: { id: 'normal', name: 'Bloom',   emoji: '🌼', cash: 700, lives: 150, costX: 1.0,  endWave: 60,  hpX: 1.1,  hpWave: 0.012, bossX: 1.1, speedX: 1.0,  gems: 30, xp: 1.3 },
+  hard:   { id: 'hard',   name: 'Thorn',   emoji: '🌵', cash: 650, lives: 100, costX: 1.08, endWave: 80,  hpX: 1.2,  hpWave: 0.014, bossX: 1.3, speedX: 1.06, gems: 55, xp: 1.7 },
+  chaos:  { id: 'chaos',  name: 'Chaos',   emoji: '💀', cash: 650, lives: 25,  costX: 1.2,  endWave: 100, hpX: 1.4,  hpWave: 0.018, bossX: 1.6, speedX: 1.12, gems: 100, xp: 2.4 },
 };
 
 /** Crosspath rule ("Triad Attunement"): total tiers ≤ 7 and only one path may exceed tier 3.

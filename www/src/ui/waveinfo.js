@@ -117,7 +117,7 @@ export class WaveInfo {
     const g = this.hud.game, was = g.paused; g.paused = true;
     const sheet = (sum, title) => h('section.ws',
       h('h3', title, sum.boss ? h('span.wtag.boss', 'Boss wave') : null, sum.elite ? h('span.wtag.elite', 'Elite wave') : null),
-      sum.boss ? h('div.ws-row.boss', dot(sum.boss.def, true), h('div', h('b', `${sum.boss.def.name}`, h('span.ws-n', `level ${sum.boss.level}`)), h('p', sum.boss.def.title ? `${sum.boss.def.title} ` : '', slimeTip(sum.boss.def)))) : null,
+      sum.boss ? h('div.ws-row.boss', dot(sum.boss.def, true), h('div', h('b', `${sum.boss.def.name}`, h('span.ws-n', `level ${sum.boss.level} · ${fmt(g.bossHp(sum.boss.type, sum.n))} HP`)), h('p', sum.boss.def.title ? `${sum.boss.def.title} ` : '', slimeTip(sum.boss.def)))) : null,
       sum.rows.map((r) => h('div.ws-row', dot(r.def, r.def.big), h('div', h('b', r.def.name, h('span.ws-n', `×${r.count}`), [...r.flags].map((f) => h('span.wflag', { title: FLAG[f][2] }, `${FLAG[f][0]} ${FLAG[f][1]}`))), h('p', slimeTip(r.def))))),
       sum.elite ? h('p.muted', 'Elite waves: every slime is Swift and Fortified.') : null,
       sum.golden ? h('p.muted', '🪙 A Golden Slime is hiding in this wave.') : null);

@@ -6,6 +6,9 @@
 import { VET_STARS, FX_CAP, HIT_SAMPLE, DOT_SAMPLE, DOT_REPORT, HEAVY_HIT, PULL_RESIST, SHAKE } from '../../config.js';
 import { ENEMIES, REGEN_RANK } from '../../data/enemies.js';
 
+/** What a boss bursts into before its own (behemoth) children are fair: by wave (pop). */
+const BOSS_KIDS = { early: ['prism', 'prism', 'prism'], mid: ['crystal', 'crystal', 'crystal', 'crystal'] };
+
 /** damage() flags */
 export const CRIT = 1, EXECUTE = 2;
 
@@ -42,7 +45,8 @@ export class CombatSystem {
   /** A hit from a tower's attack: immunity, crits, armor, statuses, then damage. */
   hit(e, dmg, s, t, x, y) {
     if (e.dead) return false;
-    if (e.def.immune?.includes(s.dtype)) { if (this.rng() < 0.05) this.particles.text(e.x, e.y - 12, 'IMMUNE', '#bbb', 11); return false; }
+    // `pure` (Sun God Temple): sun-fire burns even what fire cannot
+    if (e.def.immune?.includes(s.dtype) && !s.pure) { if (this.rng() < 0.05) this.particles.text(e.x, e.y - 12, 'IMMUNE', '#bbb', 11); return false; }
     if (e.shieldT > 0) { if (this.rng() < 0.1) this.particles.text(e.x, e.y - 20, 'WARPED', '#4fc3f7', 12); return false; }
     // statuses
     if (s.slow) { const f = e.boss ? (s.bossSlow ? 0.5 : 0.2) : e.big ? (s.bossSlow ? 0.8 : 0.5) : 1; e.slowF = Math.max(e.slowF, Math.min(0.9, s.slow) * f); e.slowT = Math.max(e.slowT, s.slowT || 1); }
@@ -144,7 +148,8 @@ export class CombatSystem {
     this.hooks.sfx?.('pop');
     // children (layered slimes)
     let first = true;
-    const kids = def.boss && this.wave <= 25 ? ['prism', 'prism', 'prism'] : def.children;
+    // a boss bursts into what its wave can take: Prisms early, Crystals until the behemoths are established, then its own children
+    const kids = def.boss && this.wave <= 25 ? BOSS_KIDS.early : def.boss && this.wave <= 45 ? BOSS_KIDS.mid : def.children;
     // a child normally continues from its parent's spot; if it travels a different lane (a flyer bursting into ground
     // slimes, should data ever ask for that) it starts at the same share of the way along its own road
     const lane = this.pathOf(e);
@@ -152,7 +157,7 @@ export class CombatSystem {
       const same = !!ENEMIES[kids[i]].fly === !!e.fly, at = same ? e.d : (e.d / lane.length) * this.paths[e.pi % this.paths.length].length;
       const c = this.spawnEnemy(kids[i], e.pi, Math.max(0, at - i * 7), { phase: e.phase, regen: e.regen, fortified: e.fortified && ENEMIES[kids[i]].big, swift: e.swift }, REGEN_RANK[e.origin] != null ? e.origin : kids[i]);
       if (!c) break;
-      c.slowF = e.slowF; c.slowT = e.slowT; c.dotSum = e.dotSum; c.dotAt = e.dotAt; c.dot = e.dot; c.dotT = e.dotT; c.dotType = e.dotType; c.dotSrc = e.dotSrc; c.brittle = e.brittle;
+      c.slowF = e.slowF; c.slowT = e.slowT; c.dotSum = e.dotSum; c.dotAt = e.dotAt; c.dot = 0; c.dotT = 0; /* a burn or poison does not pass to the layers inside: one tick would otherwise eat a whole layered family (v2.1 balance) */ c.brittle = e.brittle; c.hk = e.hk;
       if (first && overflow > 0) { first = false; this.damage(c, overflow, t, dtype ?? e.dotType ?? 'sharp'); }
     }
   }

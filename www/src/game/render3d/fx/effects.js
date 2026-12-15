@@ -14,7 +14,10 @@ import { LINE, DECAL } from './batches.js';
 
 const WHITE = col('#ffffff'), HOT = col('#ffc56e'), FIRE = col('#ff6a1f'), DEEP = col('#a81c05'), SMOKE0 = col('#4a433d'), SMOKE1 = col('#8a827a'), DUST = col('#b9ad98'),
   SCORCH = col('#120c07'), ICE = col('#c9f1ff'), FROSTC = col('#e6f8ff'), GOLD = col('#ffd23f'), SHIELD = col('#7fd8ff'), RED = col('#ff3b2f'), VOIDC = col('#b14dff'),
-  POISON = col('#6fd61f'), POISOND = col('#2f6b12'), LEAF = col('#5fbf3a'), STATICC = col('#7fd4ff'), WARN = col('#ff7a2a');
+  POISON = col('#6fd61f'), POISOND = col('#2f6b12'), LEAF = col('#5fbf3a'), STATICC = col('#7fd4ff'), WARN = col('#ff7a2a'),
+  SUN = col('#ffc94a'), SUNHOT = col('#fff1c2'), SUNFIRE = col('#ff8a1f');
+/** Where offerings burn on the Sun God Temple's altar, relative to the tower (world units; see tools/blender/towers_sun.py). */
+const ALTAR_H = 26, ALTAR_DZ = 6;
 const H = 13;
 const num = (v, d) => (typeof v === 'number' && v === v ? v : d);
 
@@ -184,7 +187,7 @@ export const EVENTS = {
   meteor(F, e) {
     const r = clamp(num(e.r, 70), 15, 400), orbital = e.style === 'orbital', fire = !e.dtype || e.dtype === 'fire' || e.dtype === 'blast';
     F.meteors.push({ x: e.x, y: e.y, r, delay: Math.max(0.05, num(e.delay, 0.8)), age: 0, pt: 0, sd: rnd() * 10, sx: e.x + 150 + rnds(40), sy: 520, sz: e.y - 230 + rnds(40),
-      orbital, fire, c: orbital ? col(e.color, '#5fd7ff') : fire ? FIRE : col(e.color, '#a77bff') });
+      orbital, fire: fire || e.style === 'solar', c: orbital ? col(e.color, '#5fd7ff') : e.style === 'solar' ? SUN : fire ? FIRE : col(e.color, '#a77bff') });
   },
   /** The rock arrives. The damage blast is the sim's own `explosion` event; this is the ground giving way under it. */
   _meteorLand(F, m) {
@@ -250,6 +253,38 @@ export const EVENTS = {
     D.shot(DECAL.GLOW, e.x, e.y, 40, 80, RED, 1.5, 0.8, 0.45);
     sparks(F, 6, e.x, 10, e.y, WHITE, RED, 170, 2.8, 0.35);
     F.leak = Math.min(0.75, Math.max(F.leak, 0.4 + n * 0.04));
+  },
+
+  /**
+   * A tower offered to the Sun God Temple (x, y = the offering, tx, ty = the temple). The offering's model dissolves in
+   * the tower layer; here: a column of gold rises where it stood, its light streams in arcs to the altar, the temple flares.
+   */
+  sacrifice(F, e) {
+    const x = e.x, y = e.y, tx = num(e.tx, x), ty = num(e.ty, y), v = clamp(num(e.value, 1500) / 4000 + 0.5, 0.5, 2), ps = F.ps, D = F.decals, c = col(e.color, '#ffb627');
+    D.shot(DECAL.GLOW, x, y, 30, 60 * v, SUN, 1.6, 0.9, 1.2);
+    D.shot(DECAL.RING, x, y, 8, 46 * v, SUNHOT, 1.8, 1, 0.8, 1, 0, 0, 0.08);
+    D.shot(DECAL.RUNE, x, y, 26 * v, 38 * v, SUN, 1.5, 0.9, 1.3, 1, 0.3);
+    F.arc(x, 0, y, x, 240, y, 56 * v, SUN, 1.7, 1.4);                                // the column of light
+    F.arc(x, 0, y, x, 220, y, 20 * v, SUNHOT, 2.6, 1.2);
+    flash(F, x, 30, y, 70 * v, SUN, 0.6, 3);
+    F.lights.flash(x, 50, y, SUN, 3500, 260, 1.2);
+    // motes: ballistic arcs that land exactly on the altar when they expire
+    const s = ps.begin(SHAPE.GLOW, true); ps.ramp(SUNHOT, 3.4, c, 2.0); s.grav = 260; s.drag = 0; s.fadeIn = 0.1; s.s1 = 1.4;
+    for (let i = ps.n(Math.round(36 + 26 * v)); i > 0; i--) {
+      const T = rr(0.9, 1.5), sx = x + rnds(12), sz = y + rnds(12), sy = rr(6, 60), ex = tx + rnds(4), ez = ty + ALTAR_DZ + rnds(3), ey = ALTAR_H;
+      s.x = sx; s.y = sy; s.z = sz; s.vx = (ex - sx) / T; s.vz = (ez - sz) / T; s.vy = (ey - sy + 0.5 * s.grav * T * T) / T; s.life = T; s.delay = rnd() * 0.45; s.s0 = rr(7, 12); ps.put();
+    }
+    s.delay = 0;
+    F.later(1.35, { type: '_templeFlare', x: tx, y: ty, v });
+  },
+  _templeFlare(F, e) {
+    const x = e.x, y = e.y + ALTAR_DZ, v = e.v || 1, D = F.decals;
+    flash(F, x, ALTAR_H + 8, y, 70 * v, SUN, 0.5, 3.4);
+    D.shot(DECAL.SHOCK, x, e.y, 14, 110 * v, SUN, 1.7, 1, 0.6);
+    D.shot(DECAL.RING, x, e.y, 10, 80 * v, SUNHOT, 1.8, 1, 0.7, 1, 0, 0.1, 0.07);
+    F.arc(x, ALTAR_H, y, x, ALTAR_H + 140, y, 26 * v, SUN, 1.6, 0.6);
+    sparks(F, 26, x, ALTAR_H + 6, y, SUNHOT, SUN, 220, 3.2, 0.8);
+    F.lights.flash(x, ALTAR_H + 30, y, SUN, 6000, 360, 0.6);
   },
 
   // ── internal: effects derived from carriers ──

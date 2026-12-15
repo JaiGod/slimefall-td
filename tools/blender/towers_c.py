@@ -780,6 +780,29 @@ def build_workshop():
     return finish(m, OUT_T)
 
 
+def membrane(pts, material, parent):
+    """A thin skin stretched through 3D points (one polygon; tower materials are double-sided)."""
+    bm = bmesh.new(); vs = [bm.verts.new(p) for p in pts]; bm.faces.new(vs)
+    return sfkit._finish(bm, 'membrane', material, parent, (0, 0, 0), (0, 0, 0), 1, 0, False, {})
+
+
+def dragon_wing(g, sy, s, bone, skin):
+    """Bat-built dragon wing, raised half-open: an arm bone to the wrist, three finger bones fanning from it, and the
+    membrane stretched between them in panels whose trailing edges sag towards the wrist (scalloped, not a flat sheet).
+    Every panel lies at its own angle, so the wing has camber and catches light like a real sail of skin."""
+    S0 = Vector((0.02, sy * 0.14, 0.4)); Wr = Vector((0.12 * s, sy * (0.14 + 0.42 * s), 0.4 + 0.34 * s))
+    tips = [Vector((0.06 * s, sy * (0.14 + 0.92 * s), 0.4 + 0.58 * s)), Vector((-0.3 * s, sy * (0.14 + 0.9 * s), 0.4 + 0.3 * s)),
+            Vector((-0.58 * s, sy * (0.14 + 0.6 * s), 0.4 + 0.06 * s))]
+    R = Vector((-0.42 * s, sy * 0.12, 0.3))
+    sweep([S0, Wr], [0.05, 0.035], bone, sides=5, parent=g)
+    for t in tips: sweep([Wr, t], [0.028, 0.008], bone, sides=4, parent=g)
+    sag = lambda a, b, k=0.28: (a + b) / 2 + (Wr - (a + b) / 2) * k
+    edge = [tips[0], sag(tips[0], tips[1]), tips[1], sag(tips[1], tips[2]), tips[2], sag(tips[2], R, 0.2), R]
+    for i in range(0, len(edge) - 2, 2): membrane([Wr, edge[i], edge[i + 1], edge[i + 2]], skin, g)
+    membrane([Wr, R, S0], skin, g)
+    membrane([S0, Wr, tips[0] * 0.15 + Wr * 0.85], skin, g)
+
+
 def dragon(parent, loc, k=1.0, tier=0, yaw=0.0, **tags):
     """Dragonling crouched nose-to-+X. tier 0 hatchling (stub horns, small wings), 1 drake (swept horns, back
     spines, bigger wings), 2 sovereign (gold crown-horns, gold breast-plate scales, great wings)."""
@@ -793,10 +816,7 @@ def dragon(parent, loc, k=1.0, tier=0, yaw=0.0, **tags):
         cone(0.045 + 0.01 * tier, 0.16 + 0.12 * tier, 'gold' if tier == 2 else 'bone', parent=g, loc=(0.36, sy * 0.1, 0.86), rot=(0, -0.9, sy * 0.3), segs=5)
         sphere(0.13, skin, parent=g, loc=(-0.2, sy * 0.2, 0.18), segs=6, rings=4, scale=(1.2, 0.8, 1.2))                    # haunch
         sweep([(0.14, sy * 0.17, 0.2), (0.22, sy * 0.22, 0.02)], [0.06, 0.07], skin, sides=5, parent=g)
-        s = 0.72 + 0.3 * tier                                                                                              # wing: arm + membrane
-        w = [(0, 0), (0.12 * s, 0.55 * s), (0.02 * s, 0.86 * s), (-0.2 * s, 0.5 * s), (-0.36 * s, 0.66 * s), (-0.42 * s, 0.3 * s), (-0.62 * s, 0.4 * s), (-0.5 * s, 0.0)]
-        plate(w, 0.025, dark, parent=g, loc=(0.02, sy * 0.14, 0.4), rot=(0.55 if sy > 0 else PI - 0.55, 0, 0), bevel=0)
-        sweep([(0.02, sy * 0.14, 0.4), (0.1 * s + 0.02, sy * (0.14 + 0.43 * s), 0.4 + 0.27 * s)], [0.045, 0.02], skin, sides=5, parent=g)
+        dragon_wing(g, sy, 0.72 + 0.3 * tier, 'gold' if tier == 2 else skin, 'clay' if tier < 2 else 'cloth_red')
     if tier:
         for i in range(4): cone(0.04, 0.14 + 0.04 * tier, 'bone', parent=g, loc=(-0.5 + i * 0.2, 0.06 * (i < 1), 0.26 + 0.06 * i), rot=(0, -0.4, 0), segs=4)
     if tier == 2:
@@ -1193,12 +1213,17 @@ def build_pyra():
         sweep([(0, sy * 0.06, -0.2), (0.04, sy * 0.07, -0.42)], [0.035, 0.02], 'wood_light', sides=5, parent=S)
     hair = flame(S, (-0.02, 0, 0.56), 0.5)
     def wings(name, k, **tags):
-        ws = []
+        """Sprite wings in the manner of a dragonfly's: amber membrane panels between copper veins, upper and lower pair."""
+        ws = []; vs = []
         for sy in (-1, 1):
-            up = [(0, 0), (-0.12 * k, 0.42 * k), (-0.34 * k, 0.56 * k), (-0.5 * k, 0.4 * k), (-0.4 * k, 0.12 * k)]
-            lo = [(0, 0), (-0.38 * k, -0.02 * k), (-0.48 * k, -0.22 * k), (-0.3 * k, -0.34 * k), (-0.1 * k, -0.2 * k)]
-            for poly in (up, lo): ws.append(plate(poly, 0.02, 'crystal_amber', parent=S, loc=(-0.08, sy * 0.06, 0.26), rot=(HALF - sy * 0.75 if sy > 0 else HALF + 0.75, 0, 0), bevel=0))
-        return join(ws, name, glow=0.6, **tags)
+            o = Vector((-0.08, sy * 0.06, 0.26))
+            for tip, back, lift in (((-0.36, 0.58), (-0.52, 0.34), 0.75), ((-0.46, -0.12), (-0.32, -0.36), 0.55)):
+                a = Vector((tip[0] * k, sy * 0.38 * k * abs(tip[1]) / 0.58 + sy * 0.05, tip[1] * k * 0.6)) + o
+                b = Vector((back[0] * k, sy * 0.3 * k, back[1] * k * 0.5)) + o
+                m1 = (o + a) / 2 + Vector((0.04 * k, sy * 0.06 * k, 0.05 * k)); m2 = (a + b) / 2 + Vector((-0.06 * k, sy * 0.05 * k, 0)); m3 = (b + o) / 2 + Vector((0, sy * 0.02, -0.03 * k))
+                ws.append(membrane([o, m1, a, m2, b, m3], 'honey', S))
+                vs.append(sweep([o, m1, a], [0.016, 0.012, 0.005], 'copper', sides=4, parent=S)); vs.append(sweep([o, (a + b) / 2], [0.012, 0.004], 'copper', sides=4, parent=S))
+        return join(ws + vs, name, glow=0.6, **tags)
     wings('wings_1', 0.62, lv_max=1); wings('wings_2', 0.85, lv_min=2, lv_max=4)
     grp('muzzle', S, loc=(0.34, 0, 0.36))
     l4 = grp('plumes', S, lv_min=4)

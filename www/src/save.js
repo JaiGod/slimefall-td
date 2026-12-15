@@ -33,7 +33,7 @@ export function defaultProfile() {
     towerStats: {},     // towerId -> { built, dmg } lifetime (Statistics page)
     records: { wave: {} },  // best wave reached per mode
     lastGame: null,     // summary of the most recent finished game (damage by tower etc.)
-    settings: { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.6, shake: true, particles: 'high', autoStart: false, showRange: true, retro: false, gfx: '3d', dmgNumbers: true },
+    settings: { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.6, shake: true, particles: 'high', autoStart: false, showRange: true, retro: false, gfx: '3d', dmgNumbers: true, view: 'top' },
     checkpoint: null,   // resumable mid-game state
   };
 }
@@ -51,11 +51,15 @@ export function migrate(p) {
   while ((p.schema || 1) < SCHEMA) p = MIGRATIONS[p.schema || 1](p);
   // fill any missing keys from defaults (defensive)
   const d = defaultProfile();
-  for (const k in d) if (p[k] === undefined) p[k] = d[k];
-  for (const k in d.settings) if (p.settings[k] === undefined) p.settings[k] = d.settings[k];
-  for (const k in d.resources) if (p.resources[k] === undefined) p.resources[k] = 0;
-  for (const k in d.login) if (p.login[k] === undefined) p.login[k] = d.login[k];
-  if (!p.records.wave) p.records.wave = {};
+  for (const k in d) if (p[k] === undefined || (p[k] === null && d[k] !== null)) p[k] = d[k];
+  // nested blocks too: a hand-edited or half-written save must not crash the menus (p.settings.x on a null settings)
+  for (const k of ['settings', 'resources', 'login', 'powers', 'quests', 'daily', 'records']) {
+    if (!p[k] || typeof p[k] !== 'object' || Array.isArray(p[k])) p[k] = d[k];
+    for (const j in d[k]) if (p[k][j] === undefined) p[k][j] = d[k][j];
+  }
+  for (const k of ['relics', 'equipped', 'heroes', 'skins', 'trails']) if (!Array.isArray(p[k])) p[k] = d[k];
+  if (!Array.isArray(p.quests.daily)) p.quests.daily = []; if (!Array.isArray(p.quests.weekly)) p.quests.weekly = [];
+  if (!p.records.wave || typeof p.records.wave !== 'object') p.records.wave = {};
   return p;
 }
 

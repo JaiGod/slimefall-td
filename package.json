@@ -1,18 +1,23 @@
 {
   "name": "slimefall-td",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Slimefall TD — an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",
+  "description": "Slimefall TD \u2014 an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",
   "homepage": "https://jaigod.github.io/slimefall-td/",
-  "repository": { "type": "git", "url": "git+https://github.com/JaiGod/slimefall-td.git" },
-  "bugs": { "url": "https://github.com/JaiGod/slimefall-td/issues" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JaiGod/slimefall-td.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JaiGod/slimefall-td/issues"
+  },
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "node scripts/serve.mjs www 8080",
     "dev:site": "node scripts/build-site.mjs && node scripts/serve.mjs _site 8081",
     "sim": "node scripts/simulate.mjs 8 normal",
-    "test": "node scripts/simulate.mjs 4 easy && node scripts/simulate.mjs 4 hard && node scripts/check-release.mjs",
+    "test": "node scripts/simulate.mjs 4 easy --no-drill && node scripts/simulate.mjs 4 hard && node scripts/simulate.mjs 2 normal --pro --no-drill && node scripts/check-release.mjs",
     "check": "node scripts/check-release.mjs",
     "build:site": "node scripts/build-site.mjs",
     "cap:add:android": "npx cap add android",
@@ -23,7 +28,9 @@
     "desktop": "electron .",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "audit": "node scripts/audit.mjs",
+    "sim:pro": "node scripts/simulate.mjs 8 normal --pro --no-drill"
   },
   "devDependencies": {
     "@capacitor/android": "^6.1.2",

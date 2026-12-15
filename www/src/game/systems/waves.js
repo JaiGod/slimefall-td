@@ -6,6 +6,9 @@ import { W, H } from '../../config.js';
 import { genWave } from '../../data/waves.js';
 import { WAVE_REWARD } from '../../data/meta.js';
 
+/** Banked cash that earns interest is capped (Honey Hive Bank path). */
+const BANK_CAP = 15000;
+
 export class WaveManager {
   // ═════════════════════════ WAVES ═════════════════════════
   /** Generator options for this game (modifiers, weather). Shared by startWave and the HUD's next-wave preview. */
@@ -71,6 +74,9 @@ export class WaveManager {
   finishWave(early = false) {
     this.waveActive = false; this.session.waves++;
     if (!this.sandbox) this.waveReward();
+    // interest: the best Bank hive of each player pays on that player's wallet (hives do not stack — before 2.1 every
+    // Bank hive paid its own interest, so five of them turned $15k into $22k every wave)
+    const bank = [0, 0];
     for (const t of this.towers) {
       const s = t.base;
       if (s.income) {
@@ -78,10 +84,12 @@ export class WaveManager {
         this.particles.text(t.x, t.y - 20, `+$${Math.floor(inc)}`, '#ffd54f', 14);
         this.fx.push({ type: 'reward', x: t.x, y: t.y, text: `+$${Math.floor(inc)}`, color: '#ffd54f', icon: '💰' });
       }
-      if (s.bank) { const b = Math.min(this.cash, 15000) * s.bank; this.gain(b, false); }
+      if (s.bank) bank[t.owner === 1 ? 1 : 0] = Math.max(bank[t.owner === 1 ? 1 : 0], s.bank);
       if (s.lifeRegen && !this.sandbox) this.lives += s.lifeRegen;
       if (t.hero) this.heroXp(t, 25 + this.wave * 6);
     }
+    if (bank[0]) this.gain(Math.min(this.cash, BANK_CAP) * bank[0], false);
+    if (bank[1] && this.cfg.coop) this.cash2 += Math.min(this.cash2, BANK_CAP) * bank[1];
     if (this.G.piggy) this.gain(this.G.piggy * Math.floor(this.wave / 10), false);
     this.emit('waveEnd', this.wave);
     if (this.wave % 10 === 0) this.rollWeather();

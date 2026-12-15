@@ -31,7 +31,8 @@ import { EVENTS, zoneEnd } from './fx/effects.js';
 const V = new THREE.Vector3();
 const WHITE = col('#ffffff'), STEEL = col('#cfd8dc'), IRON = col('#3a3d44'), AMBER = col('#ffb300'), BUBBLE = col('#bfe9ff'), RAILC = col('#8fe6ff'),
   FIRE = col('#ff6a1f'), FIREHOT = col('#ffbe5c'), ARCANE = col('#b388ff'), VOIDC = col('#b14dff'), EMBER = col('#ff8a3d'), WARN = col('#ff7a2a'),
-  WATER = col('#dff4ff'), GOLD = col('#ffe066'), PINK = col('#ff6fb5'), STATICC = col('#7fd4ff'), DARK = col('#000000'), SILK = col('#ffffff');
+  WATER = col('#dff4ff'), GOLD = col('#ffe066'), PINK = col('#ff6fb5'), STATICC = col('#7fd4ff'), DARK = col('#000000'), SILK = col('#ffffff'),
+  SUN = col('#ffc94a'), SUNFIRE = col('#ff8a1f'), SUNHOT = col('#fff1c2');
 const GROUND_H = 13;            // height at which attacks meet ground slimes (their centres sit at about their radius)
 
 /** Up to `n` pooled point lights. They stay in the scene at intensity 0 so the light count (and every lit shader) never changes. */
@@ -223,6 +224,8 @@ export class FxLayer {
         D.push(DECAL.DISC, t.x, t.y, e.range, col(t.def.color), 1, 0.15, 0, 1);                       // the field itself: barely-there fill, soft rim
         D.push(DECAL.RING, t.x, t.y, e.range * (0.2 + 0.8 * ph), col(t.def.color), 1.2, (1 - ph) * 0.34, 0, 1, 0, 0.05);
       }
+      // Sun God Temple's Radiance (offerings absorbed, 0..1): a standing corona round the disc, a gold halo on the ground, motes rising off the altar
+      if (t.radiance > 0) this.radiance(t, dt, time);
       // sustained beams (Inferno Forge): t.beamTo = [{ x, y }, …] while firing
       const bt = t.beamTo;
       if (bt && bt.length) for (let b = 0; b < bt.length; b++) { const p = bt[b]; if (p && p.x === p.x) this.sustained(t, p, b, dt, time); }
@@ -232,6 +235,19 @@ export class FxLayer {
         if ((t.recoil || 0) > s.rec + 0.01) EVENTS._breath(this, t);
         s.rec = t.recoil || 0;
       }
+    }
+  }
+
+  radiance(t, dt, time) {
+    const r = clamp(t.radiance, 0, 1), m = this.muzzle(t, V), S = this.sprites, breathe = 0.85 + 0.15 * Math.sin(time * 2.2 + t.id);
+    S.push(m.x, m.y, m.z, (34 + 46 * r) * breathe, SUN, 1.4 + r, 0.35 + 0.4 * r, SHAPE.GLOW);
+    S.push(m.x, m.y, m.z, (26 + 30 * r) * breathe, SUNHOT, 1.6, 0.25 + 0.35 * r, SHAPE.RING, time * 0.4, 1);
+    this.decals.push(DECAL.GLOW, t.x, t.y, 40 + 34 * r, SUN, 1.1, 0.18 + 0.3 * r);
+    this.decals.push(DECAL.RUNE, t.x, t.y, 34 + 14 * r, SUN, 1.3, 0.2 + 0.45 * r, time * 0.15, 1, t.id);
+    const s = this.tstate.get(t); s.sparkT = (s.sparkT || 0) + dt * (2 + 10 * r);
+    while (s.sparkT >= 1) {
+      s.sparkT -= 1; const f = this.ps.begin(SHAPE.GLOW, true); this.ps.ramp(SUNHOT, 2.2, SUN, 1);
+      f.x = t.x + rnds(10); f.y = 24; f.z = t.y + 6 + rnds(4); f.vx = rnds(6); f.vz = rnds(6); f.vy = rr(30, 60); f.drag = 0.4; f.life = rr(0.8, 1.4); f.s0 = rr(2, 3.5); f.s1 = 0.6; f.fadeIn = 0.2; this.ps.put();
     }
   }
 
@@ -407,7 +423,8 @@ export class FxLayer {
           }
         } else if (!st.sky) for (let j = 0; j < T.length; j++) if (T[j].x === pts[0] && T[j].y === pts[1]) { src = T[j]; break; }
         if (src) { this.muzzleToward(src, pts[2], pts[3], V); st.ax = V.x; st.ay = V.y; st.az = V.z; }
-        if (st.sky && b.kind === 'rail') st.kind = 5; else if (!st.kind) st.kind = b.kind === 'rail' ? 1 : b.kind === 'flame' ? 2 : b.kind === 'void' ? 3 : b.zig || b.kind === 'arc' ? 6 : 0;
+        if (st.sky && b.kind === 'rail') st.kind = 5; else if (b.kind === 'solar') st.kind = 7;
+        else if (!st.kind) st.kind = b.kind === 'rail' ? 1 : b.kind === 'flame' ? 2 : b.kind === 'void' ? 3 : b.zig || b.kind === 'arc' ? 6 : 0;
         this.bstate.set(b, st);
         EVENTS._beamStart(this, b, st);
       }
@@ -422,12 +439,16 @@ export class FxLayer {
           case 3: L.seg(ax, ay, az, bx, by, bz, w * 4, c.r + c.g + c.b > 0.3 ? c : VOIDC, 2, a, 1, 1, 0.42, LINE.VOID); break;
           case 4: L.seg(ax, ay, az, bx, by, bz, w * 2.2, WHITE, 1.6, a, 0.15, 1, 0.4); break;                                   // sniper tracer: brightest where it lands
           case 5: L.seg(ax, ay, az, bx, 0, bz, w * 3.2, c, 1.5, a, 0.3, 1, 0.45); S.push(bx, 6, bz, w * 7, c, 1.8, a, SHAPE.FLARE); this.decals.push(DECAL.GLOW, bx, bz, w * 8, c, 1.1, a * 0.8); break;
+          case 7:                                                                                                               // Sun God Temple: a shaft of sunlight with a heat-shimmer sheath
+            L.seg(ax, ay, az, bx, by, bz, w * 5.5, SUNFIRE, 1.4, a * 0.75, 1, 1, 0.22, LINE.FLAME, st.sd);
+            L.seg(ax, ay, az, bx, by, bz, w * 2.2, SUN, 2.3, a, 1, 1, 0.5);
+            this.decals.push(DECAL.GLOW, bx, bz, w * 9, SUN, 1.3, a * 0.7); break;
           default: L.seg(ax, ay, az, bx, by, bz, w * 3.4, c, 1.4, a, 1, 1, 0.3);                                               // laser
         }
-        if (st.kind !== 5 && st.kind !== 4) S.push(bx, by, bz, w * (st.kind === 6 ? 5 : 4.2), c, 2.2, a * 0.9, SHAPE.FLARE);    // hot spot where it lands
+        if (st.kind !== 5 && st.kind !== 4) S.push(bx, by, bz, w * (st.kind === 6 ? 5 : st.kind === 7 ? 7 : 4.2), st.kind === 7 ? SUN : c, 2.2, a * 0.9, SHAPE.FLARE);    // hot spot where it lands
         ax = bx; ay = by; az = bz;
       }
-      if (st.kind !== 5 && st.kind !== 4) S.push(st.ax, st.ay, st.az, w * 4, c, 2, a * 0.8, SHAPE.FLARE);                       // and where it leaves
+      if (st.kind !== 5 && st.kind !== 4) S.push(st.ax, st.ay, st.az, w * (st.kind === 7 ? 6 : 4), st.kind === 7 ? SUN : c, 2, a * 0.8, SHAPE.FLARE);   // and where it leaves
     }
   }
 
@@ -521,6 +542,19 @@ export class FxLayer {
             this.bolt(z.x + Math.cos(a0) * d0, 3, z.y + Math.sin(a0) * d0, z.x + Math.cos(a1) * d1, 3, z.y + Math.sin(a1) * d1, 5, STATICC, 1.3, 0.8 * vis, (st.sd * 77 | 0) + k * 13, 7, 0.25);
           }
           if ((st.pt += dt * 9 * vis) >= 1) { st.pt -= 1; const a = rnd() * TAU, d = Math.sqrt(rnd()) * r, f = ps.begin(SHAPE.SPARK, true); ps.ramp(WHITE, 2.4, STATICC, 1); f.x = z.x + Math.cos(a) * d; f.y = 3; f.z = z.y + Math.sin(a) * d; f.vx = rnds(40); f.vz = rnds(40); f.vy = rr(50, 120); f.grav = 300; f.life = 0.25; f.s0 = 2.4; f.s1 = 0.5; f.stretch = 0.04; ps.put(); }
+          break;
+        }
+        case 'sunfire': {     // Sun God Temple: ground set ablaze by sunlight — molten gold-white heart, a ring of flame, rising sun-motes
+          D.push(DECAL.SCORCH, z.x, z.y, r * 0.95, col('#1a0c04'), 1, 0.5 * vis, 0, 0.6);
+          D.push(DECAL.LAVA, z.x, z.y, r * (0.5 + 0.35 * inK), SUN, 1.4, 0.85 * vis, 0, 0, st.sd);
+          D.push(DECAL.GLOW, z.x, z.y, r * 1.3, SUNFIRE, 1.2, 0.35 * vis * (0.85 + 0.15 * Math.sin(time * 5 + st.sd)));
+          D.push(DECAL.RING, z.x, z.y, r, SUN, 1.5, 0.6 * vis, 0, 1, 0, 0.06);
+          st.pt += dt * (8 + r * 0.18) * vis;
+          while (st.pt >= 1) {
+            st.pt -= 1; const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.9, flame = rnd() < 0.55, f = ps.begin(flame ? SHAPE.PUFF : SHAPE.GLOW, true); ps.ramp(SUNHOT, 2.4, SUNFIRE, 0.5);
+            f.x = z.x + Math.cos(a) * d; f.y = 2; f.z = z.y + Math.sin(a) * d; f.vx = rnds(10); f.vz = rnds(10); f.vy = flame ? rr(24, 50) : rr(40, 90); f.drag = 0.6;
+            f.life = flame ? rr(0.3, 0.55) : rr(0.7, 1.2); f.s0 = flame ? rr(7, 12) : rr(2, 3.4); f.s1 = flame ? 2 : 0.6; f.alpha = flame ? 0.75 : 1; ps.put();
+          }
           break;
         }
         default:

@@ -19,6 +19,8 @@ export const FUSION_PATH = { name: 'Ascension', ups: [
   { name: 'Transcendence', cost: 28000, mods: { dmgX: 2, rateX: 0.7, pierceX: 1.5 }, desc: 'Double damage, much faster, +50% pierce' },
 ] };
 export const BOSS_HP = { hydra: 1, chrono: 1.05, abyss: 2.2 };
+/** Boss HP = BOSS_BASE × (wave / 20)^BOSS_GROWTH × BOSS_HP[type] × difficulty bossX (enemies.js bossHp). */
+export const BOSS_BASE = 520, BOSS_GROWTH = 2.3;
 export const DEFAULTS = { range: 120, rate: 1, dmg: 0, pierce: 1, speed: 400, count: 1, spread: 0, dtype: 'sharp', pr: 5, splash: 0, chain: 0, chainR: 80 };
 export const SUPPORT_KEYS = ['buffRate', 'buffDmg', 'buffRange', 'buffPierce', 'grantDetect', 'buffAp', 'discount', 'bounty'];
 

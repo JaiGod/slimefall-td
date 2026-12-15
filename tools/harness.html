@@ -58,7 +58,11 @@ window.__game = g; window.__renderer = R; window.__ui = ui;
 /** advance the simulation `sec` seconds while drawing every frame (so effects that live in the renderer evolve) */
 window.__step = (sec = 0.5) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { g.step(1 / 60); R.draw(1 / 60, ui); } };
 const settle = async () => {
-  for (let i = 0; i < 40; i++) { R.draw(1 / 60, ui); await new Promise((res) => setTimeout(res, 50)); if (!R.ctx || [...R.ctx.assets.pending.values()].length === R.ctx.assets.cache.size) { if (i > 6) break; } }
+  for (let i = 0; i < 40; i++) {
+    R.draw(1 / 60, ui); await new Promise((res) => setTimeout(res, 50));
+    if (R.isReady) { if (R.isReady() && i > 2) break; continue; }                     // Classic 2D: sprites and the static layer are in
+    if (!R.ctx?.assets || [...R.ctx.assets.pending.values()].length === R.ctx.assets.cache.size) { if (i > 6) break; }
+  }
   window.__step(num('live', 0.6));
   window.__ready = true;
 };

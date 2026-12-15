@@ -18,11 +18,13 @@ const MAX_NUM = 80, MAXG = 8, NF = 12, GLYPH_CAP = MAX_NUM * MAXG, ROWS = 8, RW 
 
 const VERT = /* glsl */`
 attribute vec4 aA, aR, aUV, aC;
+uniform float uEye;                    // 1 in Walk mode: size by distance so a number stays ~14–30 px tall, and drop the ones at the camera
 varying vec2 vUv; varying vec4 vCol;
 void main(){
-  vec4 mv = viewMatrix * vec4(aA.xyz, 1.0); mv.xy += aR.xy + position.xy * aR.zw;
+  vec4 mv = viewMatrix * vec4(aA.xyz, 1.0); float d = -mv.z, k = mix(1.0, clamp(d / 900.0, 0.12, 1.0), uEye);
+  mv.xy += (aR.xy + position.xy * aR.zw) * k;
   gl_Position = projectionMatrix * mv;
-  vUv = aUV.xy + (position.xy + 0.5) * aUV.zw; vCol = vec4(aC.rgb, aA.w);
+  vUv = aUV.xy + (position.xy + 0.5) * aUV.zw; vCol = vec4(aC.rgb, aA.w * mix(1.0, smoothstep(40.0, 70.0, d), uEye));
 }`;
 const FRAG = /* glsl */`
 uniform sampler2D map;
@@ -34,11 +36,12 @@ void main(){
 }`;
 
 const PLANE = new THREE.PlaneGeometry(1, 1);
+const EYE = { value: 0 };              // shared by both batches; set every frame from ctx.view
 function quadBatch(ctx, cap, tex, order) {
   const data = new Float32Array(cap * 16), geo = new THREE.InstancedBufferGeometry(); geo.setIndex(PLANE.index); geo.setAttribute('position', PLANE.attributes.position);
   const ib = new THREE.InstancedInterleavedBuffer(data, 16); ib.setUsage(THREE.DynamicDrawUsage);
   ['aA', 'aR', 'aUV', 'aC'].forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, i * 4)));
-  const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { map: { value: tex } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
+  const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { map: { value: tex }, uEye: EYE }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.visible = false; ctx.scene.add(mesh);
   return { data, geo, ib, mat, mesh, tex };
 }
@@ -109,6 +112,7 @@ export class FloatingText {
   }
 
   update(dt) {
+    EYE.value = this.ctx.view === 'explore' ? 1 : 0;
     // legibility: world units are ~1 CSS px on a 1280-wide canvas; grow the text when the canvas is narrower
     const cw = this.ctx.gl.domElement.clientWidth || 1280, ui = clamp(1280 / cw, 1, 1.7);
     this.budget = Math.min(8, Math.max(this.budget, 0) + dt * 110);    // new numbers allowed: ~110 a second, in bursts of up to 8 (crits may overdraw)

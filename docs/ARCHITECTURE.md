@@ -64,6 +64,7 @@ State lives on the `Game` instance; behaviour lives in ten small classes whose m
 | `WaveManager` | `systems/waves.js` | wave start, wave-end payouts (clear / perfect / streak bonus), game over |
 | `EconomyManager` | `systems/economy.js` | wallets (co-op has two), prices, discounts (research, nearby support, tower mastery) |
 | `AbilitySystem` | `systems/abilities.js` | tower and hero abilities, consumable powers |
+| `SunTempleSystem` | `systems/temple.js` | the Sun God Temple: solar beam, sunfire, corona flares, sun strikes, and the altar (offerings → Radiance) |
 | `WeatherSystem` | `systems/world.js` | weather rolls and storm lightning |
 | `CheckpointSystem` | `systems/checkpoint.js` | serialize / restore for the "Continue" button |
 
@@ -122,6 +123,9 @@ An upgrade may change `kind` mid-path (Thorn Turret's Reach path turns it from `
 **Bosses** have HP thresholds (`phases`) that trigger `bossPhase()`: shields, time warps, summons, enrage.
 
 ### Tower and enemy state the renderers read
+
+The renderer's `ui` object carries `selected`, `ghost`, and `offering` (`{ temple, r, candidates, chosen }` while the player picks towers to offer at a Sun God Temple; both renderers ring the altar's reach and the candidates).
+
 `t = { id, def, x, y, tiers, vis, angle, recoil, heat, beamTo, eff, base, pops, stars, dmgDone, stun, hero?, level?, fusion?, abilities, … }`
 - `t.angle` aim in radians (`atan2(dy, dx)` in logical space); `t.recoil` jumps to 1 on firing and decays in 0.25 s.
 - `t.heat` 0–1: Inferno's beam heat, Bastion's capacitor charge, Void's open singularity. Models glow with it.
@@ -139,10 +143,10 @@ Plain arrays on the game, written by the attack system and drawn by the renderer
 |---|---|---|
 | `projectiles` | `{ x, y, vx, vy, a, r, shape, color, s, t, life, target }` | `shape`: `disc`, `bomb`, `fireball`, `orb`, `goo`, `wave`, `slug`, `shard`, or none (pebble) |
 | `shells` | `{ sx, sy, x, y, time, delay, s, t, star, meteor?, color? }` | fly from `(sx, sy)` to `(x, y)`, then explode; `star` falls from the sky; `meteor` shells are drawn from their `meteor` event |
-| `beams` | `{ pts, color, life, w, zig, kind?, sky? }` | fade over ~0.1 s; `kind`: `rail`, `arc`, `laser`, `void`; `sky` = strikes down onto the last point |
+| `beams` | `{ pts, color, life, w, zig, kind?, sky? }` | fade over ~0.1 s; `kind`: `rail`, `arc`, `laser`, `void`, `solar`; `sky` = strikes down onto the last point |
 | `rings` | `{ x, y, r, max, life, color }` | expanding ground rings |
 | `traps`, `minions` | | laid traps, summoned walkers |
-| `zones` | `{ type, x, y, r, life, max, t, dead }` | persistent areas: `blackhole` (+ `pullR`, `pull`, `big`), `firepool`, `staticfield` (+ `on`) |
+| `zones` | `{ type, x, y, r, life, max, t, dead }` | persistent areas: `blackhole` (+ `pullR`, `pull`, `big`), `firepool`, `staticfield` (+ `on`), `sunfire` |
 
 ### Visual events — `game.fx`
 One-shot events for things that have no lasting state. The sim pushes plain objects; the renderer reads the queue
@@ -161,6 +165,7 @@ and empties it every frame (`main.js` also reads it, for sounds). Headless, the 
 | `shieldhit`, `shieldbreak` | `r, alt` | shield ripple, shatter |
 | `reward` | `text, color, icon` | floating reward text (wave bonus, PERFECT, gems, farm income) |
 | `leak` | `n, alt` | a slime reached the gate |
+| `sacrifice` | `tx, ty, value, color, def, vis, id` | a tower (at `x, y`, already removed) offered to the Sun God Temple at `tx, ty` |
 
 `dtype` is one of `sharp, blast, fire, ice, energy, magic, poison, nature`; each has a fixed colour shared by
 models, effects and UI chips (`DTYPE` in `ui/towerpanel.js`).
@@ -201,7 +206,10 @@ ctx = { THREE, M /* 22 world units per model metre */, W, H, scene, camera, gl, 
 
 Logical `(x, y)` maps to world `(x, 0, y)` with **+Y up**; 1 world unit = 1 logical px. The gameplay camera is
 fixed: perspective, FOV 20°, looking down at 56° from the south, fitted so the whole field fills the view. A
-second, cinematic camera (`setCinematic`) films the same scene for the title screen. Tone mapping is ACES with sRGB
+second, cinematic camera (`setCinematic`) films the same scene for the title screen, and **Walk mode**
+(`setView('explore')`, `render3d/explore/*`, controls in `ui/explore.js`) follows the Slime Warden avatar in third
+person at eye level; `ctx.view` tells the layers which view is live (damage numbers, health bars and badges switch
+to screen-constant sizes there). Tone mapping is ACES with sRGB
 output; one directional sun casts PCF soft shadows.
 
 The frame is drawn by four independent layers, each `constructor(ctx)` · `update(dt, ui)` · `dispose()`:
@@ -220,11 +228,14 @@ hot loops, `InstancedMesh` for anything that appears in numbers, at most ~6 dyna
 `scene.fog` or rely on `scene.background`: they are applied on different sides of tone mapping with and without the
 post chain, so they change colour between `3d` and `3d-low`.
 
-### Classic 2D renderer (`game/render.js`)
-The original Canvas 2D view, kept as a setting and as the fallback. The static map is painted once to an offscreen
-canvas (`paintMap`, which the 3D ground also builds on), slimes and emoji are pre-rendered sprites, and particles
-come from the pooled `game/particles.js` system that the sim keeps feeding for this renderer. It draws zones,
-sustained beams, shields and flyers in a simple form and ignores `game.fx` (it still empties the queue).
+### Classic 2D renderer (`game/render.js` + `game/render2d/`)
+A top-down Canvas 2D view that needs no WebGL: kept as a setting and as the fallback. Towers, fusions, heroes,
+scenery, portals and gates are sprites baked from the same Blender models (`tools/bake-sprites.mjs` →
+`assets/sprites/`, one atlas per model with base, glow, shadow and a separately rotating turret per level); the
+ground is the 3D ground painter (`render3d/env/ground.js`) painted once into a static layer. Slimes are drawn
+procedurally with each type's features; every carrier, zone and `game.fx` event has a 2D form (`render2d/*`). The
+16:9 field is centred in the play area and the ground continues, dimmed, into any margin. **Re-bake the sprites
+(`node tools/bake-sprites.mjs [ids]`) whenever a model changes.**
 
 ## 🧱 Asset pipeline
 

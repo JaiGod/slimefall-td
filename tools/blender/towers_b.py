@@ -1296,6 +1296,86 @@ def build_ladle():
     return finish(m, OUT_H)
 
 
+def build_eclipse():
+    """Eclipse Spire (fusion: Starfall Observatory + Shadow Lantern; accent deep indigo with a gold corona). The
+    observatory's drum rises into a slate spire; at its top an armillary cage holds the eclipse itself — a black moon
+    passing over a burning sun — and the star-shards it rains on the road fall out of that corona (a mortar with four
+    random shells). From the lantern it keeps the spirit-lamps, hung on iron gallows-arms round the spire: their light
+    is what lets every tower near it see camouflaged slimes.
+      L3  indigo-roofed drum, the octagonal spire, four lamps on gallows-arms, the eclipse in one brass meridian ring.
+      L4  a second, counter-turning ring of captive stars; paper talismans on the drum; the lamps burn brighter.
+      L5  gilded ribs up the spire, the corona flares into a turning crown of gold rays, gold lamps with soul-flame."""
+    m = Model('eclipse'); B = m.base
+    foundation(B, 0.86, 11, 'stone', 'stone_dark', seed=57, h=0.24, fill='stone_dark')
+    o8 = PI / 8
+    lathe([(0.7, 0.22), (0.7, 0.32), (0.62, 0.36), (0.6, 0.9), (0.66, 0.94), (0.66, 1.0), (0.56, 1.0)], 'stone_light', segs=8, parent=B, rot=(0, 0, o8), name='drum')
+    lathe([(0.7, 1.0), (0.74, 1.03), (0.5, 1.22), (0.44, 1.24)], 'cloth_blue', segs=8, parent=B, rot=(0, 0, o8), name='drum_roof')       # indigo slate skirt roof
+    band(0.6, 0.98, 0.05, 'brass', t=0.05, segs=16, parent=B)
+    box((0.26, 0.06, 0.44), 'wood_dark', bevel=0.02, parent=B, loc=(0, -0.57, 0.58)); box((0.34, 0.08, 0.06), 'stone', bevel=0.015, parent=B, loc=(0, -0.58, 0.83))
+    # the spire: an octagonal slate shaft with string courses
+    lathe([(0.42, 1.2), (0.4, 1.3), (0.3, 2.3), (0.34, 2.34), (0.34, 2.4), (0.26, 2.42), (0.22, 2.6)], 'basalt', segs=8, parent=B, rot=(0, 0, o8), name='spire')
+    for z, r in ((1.6, 0.37), (2.0, 0.335)): band(r, z, 0.05, 'brass', t=0.03, segs=8, parent=B, rot=(0, 0, o8))
+    for a in (45, 135, 225, 315):                                          # star-chart slits on the diagonals
+        crystal(0.06, 0.22, 'crystal_arcane', sides=4, parent=B, loc=(math.cos(rad(a)) * 0.35, math.sin(rad(a)) * 0.35, 1.7), rot=(0, 0, rad(a)), waist=0.5).scale = (0.3, 1, 1)
+    g5 = grp('gilt_ribs', B, lv_min=5)
+    for a in (0, 90, 180, 270):
+        c, s_ = math.cos(rad(a)), math.sin(rad(a))
+        tube([(c * 0.41, s_ * 0.41, 1.3), (c * 0.355, s_ * 0.355, 1.8), (c * 0.3, s_ * 0.3, 2.32)], 0.025, 'gold', parent=g5, sides=4)
+    # gallows-arms with spirit lamps (from the Shadow Lantern)
+    def lamps(lo, hi, frame, fire):
+        L = grp('lamps', B, lv_min=lo, lv_max=hi); flames = []
+        for a in (45, 135, 225, 315):
+            c, s_ = math.cos(rad(a)), math.sin(rad(a))
+            tube([(c * 0.36, s_ * 0.36, 1.55), (c * 0.62, s_ * 0.62, 1.62), (c * 0.78, s_ * 0.78, 1.52)], 0.025, 'iron', parent=L, sides=4)
+            x, y = c * 0.78, s_ * 0.78
+            lathe([(0.0, 1.12), (0.07, 1.14), (0.09, 1.2), (0.09, 1.36), (0.11, 1.38), (0.04, 1.46), (0.02, 1.52)], frame, segs=6, parent=L, loc=(x, y, 0))
+            flames.append(crystal(0.06, 0.16, fire, sides=4, parent=L, loc=(x, y, 1.2), waist=0.4))
+        return L, flames
+    l3, f3 = lamps(None, 3, 'brass', 'glow_ember'); fuse_glow(f3, 'lamp_fire', 0.8)
+    l4, f4 = lamps(4, 4, 'brass', 'glow_fire'); fuse_glow(f4, 'lamp_fire4', 1.0)
+    l5, f5 = lamps(5, None, 'gold', 'glow_fire'); fuse_glow(f5, 'lamp_fire5', 1.0)
+    tal = grp('talismans', B, lv_min=4)
+    for a in (0, 90, 180, 270):
+        c, s_ = math.cos(rad(a + 22.5)), math.sin(rad(a + 22.5))
+        box((0.012, 0.13, 0.32), 'cloth_white', bevel=0, parent=tal, loc=(c * 0.64, s_ * 0.64, 0.62), rot=(0, 0, rad(a + 22.5)))
+        box((0.016, 0.06, 0.18), 'cloth_red', bevel=0, parent=tal, loc=(c * 0.65, s_ * 0.65, 0.62), rot=(0, 0, rad(a + 22.5)))
+    # the eclipse: a burning disc behind a black moon, in a brass meridian ring; the whole cage leans to face the sky (and the camera)
+    zc = 3.02
+    E = grp('eclipse_o', B, loc=(0, 0, zc), rot=(rad(52), 0, 0))
+    torus(0.5, 0.025, 'brass', parent=E, segs=24, tube=4, rot=(PI / 2, 0, 0))                   # meridian ring, upright
+    tube([(0, 0, -0.62), (0, 0, -0.5)], 0.03, 'brass', parent=E, sides=5)
+    sun = lathe([(0.0, -0.03), (0.3, -0.025), (0.36, -0.01), (0.36, 0.01), (0.0, 0.015)], 'glow_holy', segs=20, parent=E, name='corona')
+    torus(0.37, 0.03, 'glow_ember', parent=E, segs=24, tube=4)
+    sfkit.tag(sun, glow=1.2)
+    sphere(0.28, 'void_black', parent=E, loc=(0.06, 0, 0.06), segs=14, rings=8, squash=0.55)      # the moon, slightly off-centre: a crescent of sun shows
+    grp('muzzle', E, loc=(0, 0, 0.1))
+    ring2 = grp('stars_o', E, lv_min=4); R2 = grp('stars', ring2, spin=-0.7)
+    torus(0.66, 0.018, 'brass', parent=R2, segs=24, tube=3)
+    ring_of(4, 0.66, lambda i, a, x, y: crystal(0.06, 0.18, 'glow_arcane', sides=4, parent=R2, loc=(x, y, -0.09), waist=0.5))
+    cr = grp('corona_crown', E, lv_min=5); C = grp('crown', cr, spin=0.4)
+    rays = []
+    for i in range(16):
+        a = i / 16 * TAU; L = 0.8 if i % 2 else 0.62; w = 0.05 if i % 2 else 0.035
+        rays.append(plate([(math.cos(a - w) * 0.4, math.sin(a - w) * 0.4), (math.cos(a) * L, math.sin(a) * L), (math.cos(a + w) * 0.4, math.sin(a + w) * 0.4)], 0.018, 'gold', bevel=0, parent=C))
+    fuse(rays, 'crown_rays')
+    return finish(m, OUT_F)
+
+
+def fuse_glow(objs, name, glow):
+    fuse(objs, name, glow=glow)
+
+
+def fuse(objs, name, **tags):
+    """Join meshes into one object and tag it (emissive parts that flare together)."""
+    objs = [o for o in objs if o is not None]
+    bpy.context.view_layer.update(); bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1: bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active; ob.name = name
+    return sfkit.tag(ob, **tags)
+
+
 BUILDERS = {}
 
 

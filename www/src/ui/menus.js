@@ -10,7 +10,7 @@ import { ENEMIES, UNLOCK_WAVE, SHIELD, rbe } from '../data/enemies.js';
 import { RESEARCH, RELICS, RARITY, RESOURCES, RECIPES, POWERS, ACHIEVEMENTS, MODIFIERS, SKINS, TRAILS, SEASON_SHOP, FUSIONS, WEATHER, MASTERY_RANKS, MASTERY_DISCOUNT, masteryInfo, currentSeason } from '../data/meta.js';
 import { exportSave, importSave, claimQuest, refreshQuests, rollRelic, addStat, doPrestige, canPrestige, checkAchievements, defaultProfile, loginState } from '../save.js';
 import { fmt, encode, decode, dayKey, mulberry32, hashStr } from '../util.js';
-import { audio, MUSIC_CREDITS } from '../audio.js';
+import { audio, MUSIC_CREDITS, SFX_CREDITS } from '../audio.js';
 import { kindLabel, dtypeChip, statRows, matchups, masteryRow, ROMAN } from './towerpanel.js';
 import { PARAGONS, PARAGON } from '../data/paragons.js';
 import { slimeTip, slimeColor } from './waveinfo.js';
@@ -352,12 +352,16 @@ export function settingsBody(app, { ingame = false } = {}) {
       h('p.muted', `Slimefall TD v${VERSION}. Original game, MIT licensed.`)],
     creditsBlock());
 }
-/** Music credits (every track is CC0; the composers are credited anyway) with the piece that is playing right now. */
+/** Music and sound credits, with the piece that is playing right now. The Kevin MacLeod tracks are CC BY 4.0, so their attribution lines must stay visible here. */
 function creditsBlock() {
   const now = audio.nowPlaying();
-  return h('details.credits', h('summary', 'Music credits', now ? h('span.now', `♪ ${now.title}, ${now.author}`) : null),
-    h('ul', MUSIC_CREDITS.map((c) => h('li', h('b', c.title), ` by ${c.author}`, h('small', ` (${CREDIT_ROLE[c.role] || c.role}, `, h('a', { href: c.licenseUrl, target: '_blank', rel: 'noopener' }, c.license), ', ', h('a', { href: c.source, target: '_blank', rel: 'noopener' }, 'source'), ')')))),
-    h('p.muted', 'All seven pieces are recorded music released into the public domain by their composers on OpenGameArt.org. Sound effects are synthesised by the game. Full details are in CREDITS.md.'));
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+  return h('details.credits', h('summary', 'Music and sound credits', now ? h('span.now', `♪ ${now.title}, ${now.author}`) : null),
+    h('ul', MUSIC_CREDITS.map((c) => h('li', h('b', c.title), ` by ${c.author}`, h('small', ` (${CREDIT_ROLE[c.role] || c.role}, `, link(c.licenseUrl, c.license), ', ', link(c.source, 'source'), ')'),
+      /BY/.test(c.license) ? h('div', h('small.muted', c.attribution)) : null))),
+    h('p.muted', 'Sound effects: real recordings released as CC0 (public domain). Thanks to:'),
+    h('ul', SFX_CREDITS.map((c) => h('li', h('small', `${c.what}: ${c.author} (`, link(c.source, 'source'), ')')))),
+    h('p.muted', 'Full details, including per-file sources, are in CREDITS.md.'));
 }
 const CREDIT_ROLE = { menu: 'menus', battle1: 'battle', battle2: 'battle', battle3: 'battle', boss: 'boss fights', victory: 'victory', defeat: 'defeat' };
 export function settings(app) { modal('Settings', settingsBody(app), [{ label: 'Done', cls: 'primary' }]); }

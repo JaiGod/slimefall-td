@@ -122,27 +122,8 @@ class App {
     }
   }
 
-  /** Sounds for the big moments, read from the same one-shot event queue the renderer draws (audio.js throttles each name). */
-  fxSounds(g) {
-    if (!audio.sfxOn) return;
-    for (const ev of g.fx) {
-      switch (ev.type) {
-        case 'hit': if (ev.crit) audio.sfx('crit'); break;
-        case 'explosion': if (ev.implode) audio.sfx('void'); else if (ev.power >= 1) audio.sfx('explosionBig'); break;
-        case 'shockwave': if (ev.r >= 100) audio.sfx('shockwave'); break;
-        case 'meteor': audio.sfx('meteor'); break;
-        case 'muzzle': if (ev.def === 'bastion') audio.sfx('rail'); else if (ev.def === 'void') audio.sfx('void'); break;
-        case 'shieldhit': audio.sfx('shield'); break;
-        case 'shieldbreak': audio.sfx('shieldbreak'); break;
-        case 'teleport': audio.sfx('teleport'); break;
-        case 'paragon': audio.sfx('paragon'); break;
-        case 'paragonsig': audio.sfx('paragonsig'); break;
-        case 'summon': audio.sfx('summon'); break;
-        case 'unsummon': audio.sfx('unsummon'); break;
-      }
-    }
-    if (!g.paused) for (const t of g.towers) if (t.beamTo) { audio.sfx('flame'); break; }
-  }
+  /** Every sound a game frame makes (fx events, per-tower launch sounds, beam loops, Watcher gaze), read from the same one-shot event queue the renderer draws. */
+  fxSounds(g) { audio.gameFrame(g); }
 
   onGameEvent(type, d) {
     const g = this.game, hud = this.hud; if (!hud) return;

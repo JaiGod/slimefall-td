@@ -10,7 +10,7 @@ import { dist2 } from '../../util.js';
 export class EconomyManager {
   // ═════════════════════════ ECONOMY ═════════════════════════
   get wallet() { return this.activePlayer === 1 ? this.cash2 : this.cash; }
-  spend(n) { if (this.sandbox) return true; if (this.wallet < n) return false; if (this.activePlayer === 1) this.cash2 -= n; else this.cash -= n; return true; }
+  spend(n) { if (!Number.isFinite(n) || n < 0) return false; if (this.sandbox) return true; if (this.wallet < n) return false; if (this.activePlayer === 1) this.cash2 -= n; else this.cash -= n; return true; }
   gain(n, split = true) {
     if (this.sandbox) return;
     n *= this.G.cashMul;

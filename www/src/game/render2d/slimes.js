@@ -15,7 +15,7 @@ const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Mat
 const RAINBOW = ['#ff5252', '#ffb13b', '#ffeb3b', '#69f0ae', '#40c4ff', '#b388ff', '#e040fb'];
 
 /** body proportions per type (3D LOOK sx/sy) */
-const SHAPE = { leaper: [0.94, 1.1], dart: [1.4, 0.78], wisp: [1, 0.92], gasbag: [1.16, 1.04], duck: [1.05, 0.86], mossback: [1.06, 0.95], necro: [1, 0.98] };
+const SHAPE = { leaper: [0.94, 1.1], dart: [1.4, 0.78], wisp: [1, 0.92], gasbag: [1.16, 1.04], duck: [1.05, 0.86], mossback: [1.06, 0.95], necro: [1, 0.98], hollowmaw: [1.1, 0.92], bulwark: [1.22, 0.82] };
 
 /** Painted body of one slime type at radius r. Returns { c, w, h, ox, oy } (logical size and anchor offset). */
 export function slimeBody(type, def, r) {
@@ -47,7 +47,7 @@ export function slimeBody(type, def, r) {
   s = { c, w, h, ox: cx, oy: cy }; cache.set(key, s); return s;
 }
 
-const ANGRY = new Set(['disruptor', 'titan', 'royal', 'colossus', 'hydra', 'chrono', 'abyss', 'necro']);
+const ANGRY = new Set(['bulwark', 'disruptor', 'titan', 'royal', 'colossus', 'hydra', 'chrono', 'abyss', 'necro']);
 function face(g, x, y, r, angry, type) {
   if (type === 'duck') return;
   const er = Math.max(1.5, r * 0.19), ex = r * 0.3;
@@ -156,6 +156,21 @@ const FRONT = {
       g.fillStyle = '#d23a42'; g.beginPath(); g.ellipse(x, y, s * r, s * r * 0.55, 0, Math.PI, TAU); g.closePath(); g.fill();
       g.fillStyle = '#fff'; g.beginPath(); g.arc(x - s * r * 0.35, y - s * r * 0.25, s * r * 0.12, 0, TAU); g.arc(x + s * r * 0.3, y - s * r * 0.3, s * r * 0.1, 0, TAU); g.fill();
     }
+  },
+  hollowmaw(g, cx, cy, r) {                  // a wide black maw across its front, ringed with pale fangs, two violet eyes above
+    g.fillStyle = '#07030c'; g.beginPath(); g.ellipse(cx + r * 0.05, cy + r * 0.25, r * 0.66, r * 0.36, 0, 0, TAU); g.fill();
+    g.fillStyle = '#efe4c8';
+    for (let i = 0; i < 5; i++) { const x = cx - r * 0.45 + i * r * 0.25; g.beginPath(); g.moveTo(x - r * 0.07, cy + r * 0.0); g.lineTo(x + r * 0.07, cy + r * 0.0); g.lineTo(x, cy + r * 0.2); g.closePath(); g.fill(); }
+    for (let i = 0; i < 4; i++) { const x = cx - r * 0.33 + i * r * 0.25; g.beginPath(); g.moveTo(x - r * 0.06, cy + r * 0.52); g.lineTo(x + r * 0.06, cy + r * 0.52); g.lineTo(x, cy + r * 0.34); g.closePath(); g.fill(); }
+    g.fillStyle = '#c77dff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * r * 0.3, cy - r * 0.35, r * 0.1, 0, TAU); g.fill(); }
+  },
+  bulwark(g, cx, cy, r) {                    // iron-banded shield plates over the back and a riveted brow band
+    for (let i = 2; i >= 0; i--) {
+      const y = cy - r * (0.5 - i * 0.22), w = r * (1.02 - i * 0.06);
+      g.fillStyle = i % 2 ? '#7f8792' : '#9aa3b0'; g.strokeStyle = '#2b2f38'; g.lineWidth = Math.max(1, r * 0.07);
+      g.beginPath(); g.rect(cx - w, y - r * 0.2, w * 2, r * 0.3); g.fill(); g.stroke();
+    }
+    g.fillStyle = '#c79a3c'; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * r * 0.75, cy - r * 0.4, r * 0.08, 0, TAU); g.fill(); }
   },
   necro(g, cx, cy, r) {                      // cowl drawn over the crown and back, open at the face
     g.fillStyle = '#2b2238'; g.strokeStyle = '#120d1a'; g.lineWidth = Math.max(1, r * 0.06);

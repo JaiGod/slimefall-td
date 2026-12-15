@@ -14,6 +14,9 @@
 import { dist2, segDist2 } from '../../util.js';
 
 export const ALTAR = { diminish: 0.5 };
+/** Crimson Sanctum stacking: a temple takes its strongest sanctum in full and the second-strongest at this share; more do nothing. */
+export const SANCTUM = { second: 0.25, max: 2 };
+export const NO_CRIMSON = Object.freeze({ dmg: 0, rad: 0, offer: 0, trickle: 0, pierce: 0, flare: 0, n: 0 });
 const STRIKE_DELAY = 0.8;              // seconds from a sun strike's warning to its impact
 const SUNFIRE_TICK = 0.4, MAX_FIRES = 5;
 const TMP = { x: 0, y: 0, a: 0 };
@@ -21,7 +24,9 @@ const TMP = { x: 0, y: 0, a: 0 };
 export class SunTempleSystem {
   /** Per-step upkeep: heat, Corona flares and the Wrath of the Sun ability. Called from updateTower before the cooldown check. */
   updateSolar(t, dt) {
-    const s = t.eff;
+    const s = t.eff, c = t.crimsonFx;
+    if (c?.trickle && this.waveActive) t.offerPts = Math.min((t.offerPts || 0) + c.trickle * dt, (s.offerCap || 1) * 1.0001); // Ember Tithe
+    if (t.bloodT > 0) { t.bloodT -= dt; if (t.bloodT <= 0) this.refreshTower(t); }
     if (t.solarT > 0) { t.solarT -= dt; t.heat = Math.min(1, t.heat + dt / 4); } else t.heat = Math.max(0, t.heat - dt / 2);
     if (s.flare) {
       t.flareT = (t.flareT ?? s.flare) - dt;
@@ -57,7 +62,7 @@ export class SunTempleSystem {
     this.beams.push({ pts: [t.x, t.y, ex, ey], color: '#ffd166', life: 0.2, w: 4 + 5 * (t.radiance || 0), kind: 'solar' });
     t.solarT = s.rate + 0.4;
     if (s.sunfire && !target.fly) this.dropSunfire(t, target.x, target.y);
-    if (s.strikeEvery && ++t.shots % s.strikeEvery === 0 && !target.dead) {
+    if (((s.strikeEvery && ++t.shots % s.strikeEvery === 0) || t.bloodT > 0) && !target.dead) { // Blood Moon: every beam strikes
       this.pathOf(target).posAt(target.d + target.curSpeed * STRIKE_DELAY, TMP);
       this.callMeteor(TMP.x, TMP.y, STRIKE_DELAY, this.sub(t, 'sunstrike'), t, 'solar');
     }
@@ -90,6 +95,63 @@ export class SunTempleSystem {
     if (z.tick <= 0) { z.tick = SUNFIRE_TICK; let n = 0; for (const e of this.near(z.x, z.y, z.r, true)) { if (n++ >= 30) break; this.hit(e, z.s.dmg, z.s, z.t); } }
   }
 
+  // ═════════════════════════ CRIMSON SANCTUM ═════════════════════════
+  isSanctum(t) { return !!t && !t.hero && !t.fusion && t.def.id === 'sanctum'; }
+
+  /**
+   * Link every Crimson Sanctum to the Sun God Temples inside its aura (refreshAll, every 0.5 s): sets `sanctum.links`
+   * (temple ids, for the renderers' ley lines) and each temple's `crimsonFx` (combined effect) and `crimson` (0..1 glow).
+   * Stacking: the strongest sanctum counts in full, the second at SANCTUM.second, any more not at all.
+   */
+  linkSanctums() {
+    let any = false;
+    for (const t of this.towers) { if (this.isTemple(t)) { t.crimsonList = null; } if (this.isSanctum(t)) { t.links = []; any = true; } }
+    if (!any) { for (const t of this.towers) if (t.crimsonFx) { t.crimsonFx = null; t.crimson = 0; } return; }
+    for (const s of this.towers) {
+      if (!this.isSanctum(s)) continue;
+      const r2 = (s.base.range * (1 + this.G.range)) ** 2;
+      for (const t of this.towers) {
+        if (!this.isTemple(t) || dist2(s.x, s.y, t.x, t.y) > r2 || (this.cfg.coop && t.owner !== s.owner)) continue;
+        s.links.push(t.id); (t.crimsonList || (t.crimsonList = [])).push(s);
+      }
+    }
+    for (const t of this.towers) {
+      if (!this.isTemple(t)) continue;
+      const L = t.crimsonList;
+      if (!L) { t.crimsonFx = null; t.crimson = 0; continue; }
+      L.sort((a, b) => b.tiers[0] - a.tiers[0] || b.id - a.id);
+      const c = { dmg: 0, rad: 0, offer: 0, trickle: 0, pierce: 0, flare: 0, n: Math.min(L.length, SANCTUM.max) };
+      for (let i = 0; i < c.n; i++) {
+        const b = L[i].base, k = i === 0 ? 1 : SANCTUM.second;
+        c.dmg += (b.sanctDmg || 0) * k; c.rad += (b.sanctRad || 0) * k; c.offer += (b.sanctOffer || 0) * k; c.trickle += (b.sanctTrickle || 0) * k;
+        c.pierce += Math.round((b.sanctPierce || 0) * k); c.flare = Math.max(c.flare, (b.sanctFlare || 0) * k);
+      }
+      t.crimsonFx = c; t.crimson = Math.min(1, 0.35 + 0.65 * (L[0].tiers[0] / 4));
+    }
+  }
+
+  /** The sanctum's own small ember bolt. */
+  updateSanctum(t, dt) {
+    const s = t.eff;
+    t.cd -= dt; if (t.cd > 0) return;
+    const target = this.pickTarget(t, this.near(t.x, t.y, s.range));
+    if (!target) { t.cd = 0.1; return; }
+    t.angle = Math.atan2(target.y - t.y, target.x - t.x); t.recoil = 1;
+    this.hit(target, s.dmg, s, t);
+    this.beams.push({ pts: [t.x, t.y, target.x, target.y], color: '#ff3b4e', life: 0.12, w: 2.5, kind: 'laser' });
+    this.fxMuzzle(t);
+    t.cd = s.rate;
+  }
+
+  /** Blood Moon (Mk V ability): every linked temple fires twice as fast and strikes with every beam. */
+  bloodMoon(t, a) {
+    let n = 0;
+    for (const o of this.towers) if (t.links.includes(o.id)) { o.bloodT = a.dur; o.heat = 1; this.refreshTower(o); n++; this.fxPush({ type: 'shockwave', x: o.x, y: o.y, r: 160, color: '#c8102e' }, true); }
+    this.fxPush({ type: 'shockwave', x: t.x, y: t.y, r: 400, color: '#c8102e' }, true);
+    this.flash = Math.max(this.flash, 0.3); this.bump(5);
+    return n;
+  }
+
   // ═════════════════════════ ALTAR ═════════════════════════
   isTemple(t) { return !!t && !t.hero && !t.fusion && t.def.id === 'suntemple'; }
 
@@ -97,7 +159,7 @@ export class SunTempleSystem {
   radianceOf(t, pts = t.offerPts || 0) { const cap = t.base?.offerCap || 1; return Math.min(1, pts / cap); }
 
   /** Points a tower worth `value` adds when offered at radiance `r` (diminishing returns). */
-  offerPoints(value, r) { return value * (1 - ALTAR.diminish * r); }
+  offerPoints(value, r, temple) { return value * (1 - ALTAR.diminish * r) * (1 + (temple?.crimsonFx?.offer || 0)); }
 
   /** Towers that may be offered to this temple, each with what it would add on its own. */
   offeringsFor(temple) {
@@ -107,7 +169,7 @@ export class SunTempleSystem {
       if (t === temple || t.hero || this.isTemple(t)) continue;
       if (this.cfg.coop && t.owner !== temple.owner) continue;
       if (dist2(t.x, t.y, temple.x, temple.y) > R * R) continue;
-      const pts = this.offerPoints(t.spent || 0, r0);
+      const pts = this.offerPoints(t.spent || 0, r0, temple);
       out.push({ t, value: t.spent || 0, gain: this.radianceOf(temple, (temple.offerPts || 0) + pts) - r0 });
     }
     return out.sort((a, b) => b.value - a.value);
@@ -116,7 +178,7 @@ export class SunTempleSystem {
   /** What offering `victims` together would do: { value, radiance (after), gain }. */
   previewOffering(temple, victims) {
     let pts = temple.offerPts || 0, value = 0;
-    for (const v of victims) { const r = this.radianceOf(temple, pts); pts += this.offerPoints(v.spent || 0, r); value += v.spent || 0; }
+    for (const v of victims) { const r = this.radianceOf(temple, pts); pts += this.offerPoints(v.spent || 0, r, temple); value += v.spent || 0; }
     const r0 = this.radianceOf(temple), r1 = this.radianceOf(temple, pts);
     return { value, radiance: r1, gain: r1 - r0, dmg: (temple.eff.radMax || 0) * (r1 - r0) };
   }
@@ -132,12 +194,13 @@ export class SunTempleSystem {
     for (const v of victims) {
       if (!ok.has(v) || !this.towers.includes(v)) continue;
       const value = v.spent || 0;
-      temple.offerPts = (temple.offerPts || 0) + this.offerPoints(value, this.radianceOf(temple));
+      temple.offerPts = (temple.offerPts || 0) + this.offerPoints(value, this.radianceOf(temple), temple);
       temple.offered = (temple.offered || 0) + value;
       temple.radiance = this.radianceOf(temple);
       // the tower leaves the field exactly as if sold, but nothing is paid back
       this.towers = this.towers.filter((x) => x !== v);
       this.traps = this.traps.filter((x) => x.t !== v);
+      this.minions = this.minions.filter((m) => m.t !== v);
       this.dropZones(v);
       this.fxPush({ type: 'sacrifice', x: v.x, y: v.y, tx: temple.x, ty: temple.y, value, color: v.def.color, def: v.def.id, vis: v.vis, id: v.id }, true);
       this.particles.burst(v.x, v.y, 20, { color: '#ffb627', speed: 140, life: 0.7, size: 5 });

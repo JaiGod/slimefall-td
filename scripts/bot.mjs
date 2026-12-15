@@ -9,7 +9,10 @@
  *  - keeps Phase detection near the road once Phase slimes appear and anti-air under the lanes once flyers do;
  *  - builds a farm early on and upgrades it while the economy is the bottleneck;
  *  - spends between waves AND during them (upgrades as soon as it can afford the next one);
- *  - fires abilities on bosses, behemoth packs and when slimes are about to leak.
+ *  - fires abilities on bosses, behemoth packs and when slimes are about to leak;
+ *  - (2.2) ascends a Paragon when one is worth its price: it builds the cheap same-type towers it must sacrifice and
+ *    ascends once the XP is there (values 'P1' / 'P25' in the audit table), and with `opts.temple` it also raises a
+ *    Sun God Temple with a Crimson Sanctum beside it. The Watcher Spire is just another option in the value table.
  * Everything is deterministic for a given seed (its own RNG, never game.rng).
  */
 import { readFileSync, existsSync } from 'fs';
@@ -17,6 +20,7 @@ import { TOWER_MAP, TOWERS } from '../www/src/data/towers.js';
 import { ENEMIES, UNLOCK_WAVE, rbe } from '../www/src/data/enemies.js';
 import { bossFor, budget } from '../www/src/data/waves.js';
 import { mulberry32 } from '../www/src/util.js';
+import { PARAGON, PARAGONS } from '../www/src/data/paragons.js';
 
 const VALUES_FILE = new URL('./tower-values.json', import.meta.url);
 let VALUES = null;
@@ -38,7 +42,7 @@ function planSteps(def, main, cross) {
   if (def.levels) return [0, 0, 0, 0];
   return [main, main, main, main, main, cross, cross];
 }
-const key = (tiers) => tiers.join('-');
+const key = (tiers) => (typeof tiers === 'string' ? tiers : tiers.join('-'));
 
 export class ProBot {
   constructor(game, seed = 1, opts = {}) {
@@ -64,7 +68,7 @@ export class ProBot {
       boss: this.bossNeed(), flyers: wave >= AIR_FROM - 2 ? sw * 0.3 : 0, shields: wave >= 22 ? sw * 0.2 : 0 };
     const have = { swarm: 0, armour: 0, behemoth: 0, boss: 0, flyers: 0, shields: 0 };
     for (const t of g.towers) {
-      if (t.hero) continue; const row = this.V[t.def.id]?.[key(t.tiers)]; if (!row) continue; const c = this.cover(t);
+      if (t.hero) continue; const row = this.V[t.def.id]?.[t.paragon ? (t.paragon >= 25 ? 'P25' : 'P1') : key(t.tiers)]; if (!row) continue; const c = this.cover(t);
       for (const k of TESTS) have[k] += (row[k] || 0) * c * (k === 'flyers' && !this.airMatters(t.def) ? 0 : 1);
       // the boss is fought along the whole road: damage it takes = DPS × the time it spends in this tower's range
       have.boss += (row.boss || 0) * (t.covN * 8 / this.bossSpeed) - (row.boss || 0) * c;
@@ -111,7 +115,7 @@ export class ProBot {
     const count = {};
     for (const t of g.towers) if (!t.hero) count[t.def.id] = (count[t.def.id] || 0) + 1;
     for (const t of g.towers) {
-      const pl = this.plans.get(t); if (!pl || pl.farm || pl.i >= pl.steps.length) continue;
+      const pl = this.plans.get(t); if (!pl || pl.farm || pl.sanct || t.paragon || pl.i >= pl.steps.length) continue;
       const p = pl.steps[pl.i], info = g.upgradeInfo(t, p);
       if (!info || info.maxed || info.locked) { pl.i++; continue; }
       const next = t.tiers.slice(); next[p]++;
@@ -120,11 +124,12 @@ export class ProBot {
       if (this.V[t.def.id]?.[key(next)]) gain = this.worth(t.def.id, next, wave) - this.worthNear(t.def.id, t.tiers, wave);
       else { const n2 = next.slice(); n2[p]++; const nx = this.g.upgradeInfo({ ...t, tiers: next }, p); gain = this.V[t.def.id]?.[key(n2)] && nx && !nx.locked ? (this.worth(t.def.id, n2, wave) - this.worthNear(t.def.id, t.tiers, wave)) * info.cost / (info.cost + nx.cost) : 0; }
       gain *= this.cover(t);
+      if (t === this.pTarget) gain *= 2.5; // working towards a Paragon: its tier-5 comes first
       if (this.V[t.def.id]?.[key(next)]) gain += this.bossExtra(t.def.id, next, t.covN) - this.bossExtra(t.def.id, t.tiers, t.covN);
       out.push({ kind: 'up', t, p, cost: info.cost, score: gain / info.cost });
     }
     if (g.towers.length < (this.opts.maxTowers || 40)) for (const def of TOWERS) {
-      if (g.isBanned(def.id) || !this.V[def.id] || def.kind === 'farm' || def.kind === 'support') continue;
+      if (g.isBanned(def.id) || !this.V[def.id] || def.kind === 'farm' || def.kind === 'support' || def.kind === 'sanctum') continue;
       const spot = this.bestSpot(def); if (!spot) continue;
       const cost = g.towerCost(def.id, spot[0], spot[1]);
       const v = (this.worth(def.id, [0, 0, 0], wave) + this.bossExtra(def.id, [0, 0, 0], spot[3])) * Math.pow(0.92, count[def.id] || 0) * this.covFactor(spot[2], def);
@@ -135,7 +140,7 @@ export class ProBot {
 
   /** The option to take now, or null to save up. */
   decide(leaking = false) {
-    const opts = this.options(), cash = this.g.wallet;
+    const opts = this.options(), cash = this.g.wallet - (leaking ? 0 : this.reserve || 0); // reserve: saving for a Paragon's tier 5
     if (!opts.length) return null;
     // early on a player spreads out before upgrading: a few towers covering the road beat one tower upgraded twice
     const g = this.g, n = g.towers.filter((t) => !t.hero).length;
@@ -247,6 +252,9 @@ export class ProBot {
     if (!this.opts.noFarm && between && !g.isBanned('hive') && g.wave >= 6 && g.wave <= 30 && this.farmed < (g.diff.id === 'easy' ? 0 : 1) && g.wallet >= g.towerCost('hive') + 300) {
       const at = this.farmSpot(); if (at) { const t = g.placeTower('hive', at[0], at[1]); if (t) { this.farmed++; this.plans.set(t, { steps: [0, 0, 0, 2, 2], i: 0, farm: true }); } }
     }
+    if (between && !this.opts.noParagon) this.paragon();
+    if (between && this.opts.temple) this.temple();
+    if (between && this.opts.watcher && g.wave >= 28 && !g.isBanned('watcher') && !g.towers.some((t) => t.def.id === 'watcher') && g.wallet >= g.towerCost('watcher')) this.buy('watcher');
     for (let k = 0; k < 40; k++) {
       if (between && this.duties()) continue;
       const farm = this.nextFarmUp();
@@ -256,6 +264,60 @@ export class ProBot {
       if (d.kind === 'up') { if (!g.upgrade(d.t, d.p)) break; this.plans.get(d.t).i++; this.ups = (this.ups || 0) + 1; }
       else if (!this.buy(d.id, d.spot)) break;
     }
+  }
+
+  /**
+   * Paragons: pick the tier-5 tower whose Paragon adds the most value per dollar (victims included); build the cheapest
+   * towers of its type to sacrifice, then ascend as soon as the XP and cash are there. One ascension in progress at a time.
+   */
+  paragon() {
+    const g = this.g, wave = g.wave + 1;
+    if (wave < 28) return;
+    // choose a Paragon to work towards: the type whose Paragon adds the most per dollar, among towers already well
+    // upgraded (main path 3+); the bot then favours that tower's upgrades (options()) until it reaches tier 5
+    if (!this.pTarget || !g.towers.includes(this.pTarget) || this.pTarget.paragon) {
+      this.pTarget = null; let best = 0;
+      for (const t of g.towers) {
+        if (t.paragon || !g.hasParagon(t) || Math.max(...t.tiers) < 3 || g.towers.some((o) => o.paragon && o.def === t.def)) continue;
+        if (!this.V[t.def.id]?.P1) continue;
+        const gain = (this.worth(t.def.id, 'P1', wave) - this.worthNear(t.def.id, t.tiers, wave)) * this.cover(t) / (g.paragonCost(t) + 20000) * (1 + (t.pxp || 0) / PARAGON.xpNeed);
+        if (gain > best) { best = gain; this.pTarget = t; }
+      }
+      if (!this.pTarget) return;
+    }
+    const t = this.pTarget;
+    this.reserve = 0;
+    // a sensible player does not starve the defence for a Paragon right before a boss
+    let bossSoon = false; for (let n = wave; n <= wave + 3; n++) if (bossFor(n)) bossSoon = true;
+    if (bossSoon || this.margins().boss > 0.1 || wave < 41) return;
+    if (!t.tiers.some((x) => x >= 5)) {
+      // push it to tier 5: buy the next step of its main path now, or keep that much cash back from other purchases
+      const pl = this.plans.get(t); const p = pl ? pl.steps[Math.min(pl.i, 4)] : t.tiers.indexOf(Math.max(...t.tiers));
+      const info = g.upgradeInfo(t, p); if (!info || info.maxed || info.locked) return;
+      if (g.wallet >= info.cost) { if (g.upgrade(t, p) && pl) pl.i++; this.mAt = -1; } else this.reserve = Math.min(info.cost, g.wallet * 0.8 + 400 * wave);
+      return;
+    }
+    const have = g.paragonCandidates(t);
+    // the XP comes from using the tower: wait for it before spending anything on the sacrifices
+    if ((t.pxp || 0) + have.reduce((a, v) => a + (v.pxp || 0), 0) < PARAGON.xpNeed) return;
+    const missing = Math.max(0, PARAGON.minVictims - have.length), each = g.towerCost(t.def.id), cost = g.paragonCost(t);
+    if (g.wallet < cost + missing * each) { this.reserve = Math.min(cost + missing * each, g.wallet * 0.85 + 300 * wave); return; }
+    for (let i = 0; i < missing; i++) { const at = this.bestSpot(t.def); if (!at || !g.placeTower(t.def.id, at[0], at[1])) return; this.placeGen = -1; }
+    // sacrifice the cheap copies (all of them: their XP and tiers add power), never a copy that is itself tier 4+
+    const now = g.paragonCandidates(t), cheap = now.filter((v) => Math.max(...v.tiers) <= 3);
+    const victims = cheap.length >= PARAGON.minVictims ? cheap : now.slice().sort((a, b) => a.spent - b.spent).slice(0, PARAGON.minVictims);
+    if (g.paragonPreview(t, victims).can && g.cmd('ascend', { tower: t.id, victims: victims.map((v) => v.id) })) { this.paragons = (this.paragons || 0) + 1; this.saving = 0; this.mAt = -1; this.pTarget = null; }
+  }
+
+  /** With opts.temple: a Sun God Temple beside the road, a Crimson Sanctum beside it, both upgraded over time. */
+  temple() {
+    const g = this.g; if (g.wave < 26 || g.isBanned('suntemple')) return;
+    let tp = g.towers.find((t) => t.def.id === 'suntemple');
+    if (!tp) { if (g.wallet < g.towerCost('suntemple') + 500) return; const at = this.bestSpot(TOWER_MAP.suntemple); if (!at) return; tp = g.placeTower('suntemple', at[0], at[1]); if (tp) { tp.target = 2; this.plans.set(tp, { steps: [0, 0, 0, 0], i: 0 }); } this.placeGen = -1; return; }
+    if (!g.towers.some((t) => t.def.id === 'sanctum') && g.wallet >= g.towerCost('sanctum')) {
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, x = tp.x + Math.cos(a) * 60, y = tp.y + Math.sin(a) * 60; if (g.canPlace(x, y)) { const s = g.placeTower('sanctum', x, y); if (s) { this.plans.set(s, { steps: [0, 0, 0, 0], i: 0, sanct: true }); this.placeGen = -1; } break; } }
+    }
+    for (const t of [tp, g.towers.find((o) => o.def.id === 'sanctum')]) { if (!t) continue; const info = g.upgradeInfo(t, 0); if (info && !info.maxed && !info.locked && g.wallet >= info.cost + 2000 && g.wave >= 30 + t.tiers[0] * 6) g.upgrade(t, 0); }
   }
 
   nextFarmUp() {

@@ -206,7 +206,112 @@ def build_suntemple():
     m.export(OUT); return stats('suntemple')
 
 
-BUILDERS = {'suntemple': build_suntemple}
+def blood_orb(parent, r, z, y, name, **tags):
+    """The Sanctum's heart: a crimson orb (glows; it follows the sanctum's heat) cradled in a gold crescent that
+    stands on edge, facing the camera — the moon to the temple's sun."""
+    g = grp(name, parent, loc=(0, y, z), rot=(TILT, 0, 0), **tags)
+    orb = sphere(r, 'glow_red', parent=g, segs=14, rings=8)
+    # crescent: a thick gold arc round the lower two-thirds of the orb, horns up
+    outer = [(math.cos(-PI / 2 + (i / 12 - 0.5) * PI * 1.35) * r * 1.45, math.sin(-PI / 2 + (i / 12 - 0.5) * PI * 1.35) * r * 1.45) for i in range(13)]
+    inner = [(math.cos(-PI / 2 + (i / 12 - 0.5) * PI * 1.35) * r * 1.12, math.sin(-PI / 2 + (i / 12 - 0.5) * PI * 1.35) * r * 1.12 - r * 0.05) for i in range(12, -1, -1)]
+    plate(outer + inner, 0.07, 'gold', bevel=0.01, parent=g)
+    return g, fuse([orb], name + '_orb', glow=1.0)
+
+
+def build_sanctum():
+    """Crimson Sanctum — the Sun God Temple's sibling (same stepped platform, axial stair and cella), built in crimson
+    stone and gold. It holds no sun: it keeps the blood moon — a crimson orb in a gold crescent — and binds the temples
+    in its aura with ley lines that leave from the orb (the `muzzle`).
+
+      L1  Moon Shrine — two crimson terraces, the stair, a plain cella, the orb on a forked stele
+      L2  a third terrace; red-banner pylons flank the stair; the orb grows in a full crescent
+      L3  a portico before the cella; braziers of red fire on the back corners; the orb rises on a moon gate
+      L4  four crimson obelisks with gold pyramidia, gold bound terrace edges; a gold ring turns round the orb
+      L5  Blood Moon — a stepped throne carries the great orb inside two counter-turning crowns of red-gold rays
+    """
+    m = Model('sanctum'); B = m.base
+    box((W1 * 2 + 0.06, W1 * 2 + 0.06, 0.06), 'stone_dark', bevel=0.015, parent=B, loc=(0, 0, 0.03))
+    def cterrace(hw, z0, z1, lo=1):
+        g = grp('terrace', B, lv_min=lo) if lo > 1 else B
+        h = z1 - z0
+        box((hw * 2, hw * 2, h), 'crimson_dark', bevel=0.02, parent=g, loc=(0, 0, z0 + h / 2), taper=0.96)
+        box((hw * 2 * 0.975 + 0.03, hw * 2 * 0.975 + 0.03, 0.06), 'gold' if lo > 1 else 'crimson', bevel=0.01, parent=g, loc=(0, 0, z1 - 0.07))
+    cterrace(W1, 0.0, T1); cterrace(W2, T1, T2)
+    t3 = grp('t3', B, lv_min=2)
+    box((W3 * 2, W3 * 2, T3 - T2), 'crimson_dark', bevel=0.02, parent=t3, loc=(0, 0, T2 + (T3 - T2) / 2), taper=0.96)
+    box((W3 * 2 * 0.975 + 0.03, W3 * 2 * 0.975 + 0.03, 0.06), 'crimson', bevel=0.01, parent=t3, loc=(0, 0, T3 - 0.07))
+    # the stair: L1 to the second terrace, L2+ to the summit
+    for lv0, lv1, top, yt in ((1, 1, T2, FRONT * (W2 - 0.02)), (2, 6, T3, FRONT * (W3 - 0.02))):
+        g = grp('stair%d' % lv0, B, lv_min=lv0, lv_max=lv1)
+        n, y0, w = 8 if lv0 == 1 else 10, FRONT * (W1 + 0.2), 0.34
+        for i in range(n):
+            z = top * (i + 1) / n; yf = y0 + (yt - y0) * i / n
+            box((w, abs(yt - yf), z), 'stone_light' if i % 2 else 'crimson', bevel=0, parent=g, loc=(0, (yf + yt) / 2, z / 2))
+        for sx in (-1, 1):
+            beam((sx * (w / 2 + 0.05), y0 + 0.02, 0.06), (sx * (w / 2 + 0.05), yt, top + 0.06), 0.1, 'crimson_dark', h=0.14, bevel=0.015, parent=g)
+            beam((sx * (w / 2 + 0.05), y0 + 0.02, 0.14), (sx * (w / 2 + 0.05), yt, top + 0.14), 0.11, 'gold', h=0.03, bevel=0.008, parent=g)
+    gilt = grp('gilt_edges', B, lv_min=4)
+    for hw, z in ((W1, T1), (W2, T2), (W3, T3)):
+        for sgn in (-1, 1):
+            box((hw * 2 + 0.05, 0.03, 0.03), 'gold', bevel=0, parent=gilt, loc=(0, sgn * (hw + 0.02), z + 0.02))
+            box((0.03, hw * 2 + 0.05, 0.03), 'gold', bevel=0, parent=gilt, loc=(sgn * (hw + 0.02), 0, z + 0.02))
+    # the cella (on the second terrace at L1, the summit from L2)
+    for lv0, lv1, zt in ((1, 1, T2), (2, 6, T3)):
+        S = grp('cella%d' % lv0, B, loc=(0, 0.1, zt), lv_min=lv0, lv_max=lv1)
+        box((0.46, 0.4, 0.42), 'crimson', bevel=0.02, parent=S, loc=(0, 0, 0.21), taper=0.94)
+        box((0.18, 0.04, 0.28), 'basalt', bevel=0.008, parent=S, loc=(0, -0.195, 0.15))
+        box((0.26, 0.06, 0.05), 'gold', bevel=0.01, parent=S, loc=(0, -0.2, 0.31))
+        box((0.54, 0.48, 0.07), 'stone_light', bevel=0.015, parent=S, loc=(0, 0, 0.455))
+    portico = grp('portico', B, loc=(0, 0.1, T3), lv_min=3)
+    for sx in (-1, 1):
+        lathe([(0.055, 0.0), (0.05, 0.03), (0.042, 0.06), (0.038, 0.36), (0.05, 0.39), (0.058, 0.42)], 'stone_light', segs=8, parent=portico, loc=(sx * 0.16, -0.3, 0))
+        box((0.13, 0.13, 0.03), 'gold', bevel=0.006, parent=portico, loc=(sx * 0.16, -0.3, 0.435))
+    box((0.46, 0.14, 0.06), 'crimson_dark', bevel=0.012, parent=portico, loc=(0, -0.28, 0.48))
+    # banner pylons at the foot of the stair (L2–3), crimson obelisks with gold caps (L4+)
+    pyl = grp('pylons', B, lv_min=2, lv_max=3); ob = grp('obelisks', B, lv_min=4)
+    for sx in (-1, 1):
+        box((0.2, 0.2, 0.9), 'crimson_dark', bevel=0.015, parent=pyl, loc=(sx * 0.4, FRONT * 0.8, 0.45), taper=0.85)
+        box((0.18, 0.02, 0.55), 'cloth_red', bevel=0.004, parent=pyl, loc=(sx * 0.4, FRONT * 0.8 - 0.1, 0.5))
+        box((0.24, 0.24, 0.06), 'gold', bevel=0.01, parent=pyl, loc=(sx * 0.4, FRONT * 0.8, 0.93))
+        for (x, y, h) in ((sx * 0.4, FRONT * 0.8, 1.05), (sx * 0.6, -FRONT * 0.6, 1.2)):
+            box((0.26, 0.26, 0.1), 'stone_light', bevel=0.012, parent=ob, loc=(x, y, 0.05))
+            prism(4, 0.13, h, 'crimson_dark', r_top=0.085, bevel=0.01, parent=ob, loc=(x, y, 0.1), rot=(0, 0, PI / 4))
+            prism(4, 0.088, 0.15, 'gold', r_top=0.0, bevel=0, parent=ob, loc=(x, y, 0.1 + h), rot=(0, 0, PI / 4))
+    br = grp('braziers', B, loc=(0, 0, T3), lv_min=3); fires = []
+    for sx in (-1, 1):
+        lathe([(0.05, 0.0), (0.03, 0.08), (0.03, 0.2), (0.08, 0.26), (0.1, 0.3), (0.085, 0.3)], 'bronze', segs=8, parent=br, loc=(sx * 0.3, -FRONT * 0.3, 0))
+        fires.append(crystal(0.06, 0.2, 'glow_red', sides=5, parent=br, loc=(sx * 0.3, -FRONT * 0.3, 0.27)))
+    fuse(fires, 'brazier_fire', glow=0.8)
+    # the orb's mounts per level: stele (L1–2), moon gate (L3), throne (L4–5)
+    zs = {1: T2 + 0.1 + 0.46 + 0.36, 2: T3 + 0.1 + 0.46 + 0.5, 3: T3 + 1.45, 4: T3 + 0.53 + 0.9 + 0.3, 5: T3 + 0.53 + 1.25 + 0.36}
+    for lv, zt, zc in ((1, T2, zs[1]), (2, T3, zs[2])):
+        st = grp('stele%d' % lv, B, loc=(0, 0.1, zt), lv_min=lv, lv_max=lv)
+        box((0.2, 0.14, 0.1), 'crimson_dark', bevel=0.012, parent=st, loc=(0, -0.02, 0.54))
+        for sx in (-1, 1): beam((sx * 0.06, -0.02, 0.58), (sx * 0.2, -0.02, zc - zt - 0.12), 0.07, 'crimson_dark', bevel=0.01, parent=st)
+    gate = grp('moongate', B, loc=(0, 0.17, T3), lv_min=3, lv_max=3); ph = 1.85
+    for sx in (-1, 1):
+        box((0.25, 0.25, ph), 'crimson_dark', bevel=0.02, parent=gate, loc=(sx * 0.42, 0, ph / 2), taper=0.84)
+        box((0.24, 0.24, 0.09), 'gold', bevel=0.012, parent=gate, loc=(sx * 0.42, 0, ph - 0.06))
+    box((1.06, 0.22, 0.12), 'crimson', bevel=0.015, parent=gate, loc=(0, 0, ph + 0.04))
+    for lv, steps in ((4, 3), (5, 4)):
+        th = grp('throne%d' % lv, B, loc=(0, 0.1, T3), lv_min=lv, lv_max=lv if lv == 4 else 6)
+        for i in range(steps):
+            w = 0.48 - 0.07 * i; mat_ = 'gold' if (lv == 5 and i == steps - 1) else ('crimson' if i % 2 else 'crimson_dark')
+            box((w, w * 0.8, 0.32), mat_, bevel=0.015, parent=th, loc=(0, 0, 0.5 + 0.16 + i * 0.32), taper=0.9)
+    blood_orb(B, 0.15, zs[1], 0.06, 'orb1', lv_max=1)
+    blood_orb(B, 0.19, zs[2], 0.06, 'orb2', lv_min=2, lv_max=2)
+    blood_orb(B, 0.22, zs[3], 0.06, 'orb3', lv_min=3, lv_max=3)
+    blood_orb(B, 0.25, zs[4], 0.08, 'orb4', lv_min=4, lv_max=4)
+    blood_orb(B, 0.3, zs[5], 0.08, 'orb5', lv_min=5)
+    halo = grp('halo_axis', B, loc=(0, 0.12, zs[4]), rot=(TILT, 0, 0), lv_min=4, lv_max=4)
+    torus(0.46, 0.022, 'gold', parent=grp('halo', halo, spin=0.6), segs=24, tube=4)
+    crown(B, 0.5, 0.74, 14, zs[5], 0.1, -0.35, 'corona', lv_min=5)
+    crown(B, 0.48, 0.6, 10, zs[5], 0.13, 0.55, 'corona2', lv_min=5)
+    for lv in range(1, 6): grp('muzzle', B, loc=(0, -0.04, zs[lv]), lv_min=lv, lv_max=lv if lv < 5 else 6)
+    m.export(OUT); return stats('sanctum')
+
+
+BUILDERS = {'suntemple': build_suntemple, 'sanctum': build_sanctum}
 
 if __name__ == '__main__':
     ids = [a for a in sys.argv[1:] if a in BUILDERS] or list(BUILDERS)

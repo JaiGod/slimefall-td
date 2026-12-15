@@ -1,5 +1,34 @@
 # 📝 Changelog
 
+## v2.2.0 (unreleased) ✦ Paragons
+Every tower can ascend, an eye opens over the road, the Sun God Temple gets a crimson partner, and the slimes answer.
+
+### New
+- **✦ Paragons for all 30 roster towers.** A tier-5 tower can ascend into its sixth form — a Grand Trebuchet Battery, a Thunderforge Colossus, a Sky Sovereign, a Citadel of Valor… — each with a signature attack that fires on its own (volleys, novas, lances, storms, tides, singularities, war machines, war cries). To ascend, pay cash, **sacrifice at least two other towers of the same type** (their spend, tiers and XP become power) and spend **6,000 XP points**. The result has a **degree from 1 to 100** that scales its damage, speed and pierce; a Paragon keeps earning degrees as it fights, and more sacrifices empower it. One of each type per player; persists through "Continue".
+- **XP points**: every roster tower now earns XP — 1 per layer popped, 1 per 1% of a behemoth's health, +10 for every wave it fights — shown in the tower panel.
+- **👁️ Watcher Spire** (Summoners): charges a rift, then summons the Watcher, a cosmic eye sentinel that hovers over the road for 8–14 s and burns the strongest slimes with gaze beams — the biggest burst in the game while it is out, nothing while the rift recharges. Prefers bosses and behemoths, hits flyers, sees Phase from Mk II, drains shields like energy. Mk V ability: Unblinking Vigil.
+- **⛩️ Crimson Sanctum** (Siege): the Sun God Temple's red partner. Every temple in its aura burns hotter (+12% to +60% damage), takes more from each offering, and at Mk III+ is fed radiance every second of a wave; Mk V ability **Blood Moon** makes linked temples fire twice as fast with a sun strike on every beam. A temple takes its best sanctum in full and a second at 25%.
+- **New slimes**: **Hollowmaw** (wave 41) drains summons — the Watcher, golems and war machines weaken near it; **Bulwark** (wave 52) caps every hit at 6% of its health, so snipers, nukes and the gaze are wasted on it.
+- Achievements: Ascendant, Pantheon, Degree One Hundred. The Almanac shows each tower's Paragon.
+- **Online-play ready simulation**: every player action is one serialisable command (`game.cmd`), ids are counted per game, a sandbox can be co-op with two wallets, and the Sandbox map sheet has *Play online with a friend*.
+
+- **🌐 Online Sandbox with a friend**: two players over a direct WebRTC connection (no server), each with their own towers and wallet; invite by link, QR code or short code, reply code back; chat, emotes, partner cursor, shared pause, 60 s reconnect window. Strict networks may block it (no relay yet).
+- **Walk mode**: jumping (short tap or full hold, coyote time, buffering), climbing onto tower bases, rocks and the gatehouse; Jump/Build touch buttons; full Xbox/PlayStation gamepad support; optional mouse lock; a Walk options panel.
+- **Tilted camera** with a real sky (Settings → camera), a richer sky dome with clouds, sun and stars shared by Walk and the title screen, and an adaptive quality governor that lowers settings when the frame rate drops (phones start lower).
+- **Art**: Watcher Spire and the Watcher, Crimson Sanctum with ley lines, level-6 Paragon forms for all 30 towers with an ascension effect, Hollowmaw and Bulwark models, reworked early levels for nine weaker towers.
+
+### Security
+- Strict Content Security Policy, checked in CI; Electron 45 with a hardened shell (no external protocol launching, no remote navigation, path traversal fixed); Android release publishes the signed build; GitHub Actions pinned to commits with least-privilege permissions; the service worker no longer deletes other sites' caches. Details in docs/SECURITY.md.
+
+### Changed — balance
+- Bloom and Thorn grow a little faster per wave (+1.3% / +1.5% HP per wave after wave 12, from 1.2% / 1.4%), Thorn bosses +4%, and every difficulty gets a late surge (+1% HP per wave after wave 55) to meet the Paragons and the Watcher. Measured with the competent bot (now able to ascend Paragons, build a Watcher Spire and a temple with a sanctum): Bloom 5/8 wins (2.1: 4/8), Thorn 2/8 wins, average wave 63 (2.1: 0/8, wave 54), Chaos unchanged (Paragons come too late there to matter). Details in docs/BALANCING.md.
+
+### Fixed
+- Selling, fusing or sacrificing a summoner left its minions marching (and later decremented a tower that no longer existed).
+- Sun strikes could produce NaN damage when called below Mk V.
+- A malformed login date locked the daily calendar for good; a relic roll with an empty rarity pool crashed.
+- Saves and checkpoints from untrusted sources are validated (types, finite numbers, known ids, no prototype keys); id lookups have no prototype; `spend()` refuses non-finite amounts (security audit S1–S4, S9).
+
 ## v2.1.0 (unreleased) ⚖️ Fair fights
 Balance measured instead of guessed (docs/BALANCING.md), a new siege tower, and a bug sweep.
 

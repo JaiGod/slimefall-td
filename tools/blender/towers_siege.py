@@ -135,7 +135,7 @@ def stats(model_id):
             ob = ob.parent
         return True
     rows = []
-    for lv in range(1, 6):
+    for lv in range(1, 7):
         tris = nodes = prims = 0; top = low_r = high_r = 0.0
         for o in meshes:
             if not shown(o, lv): continue

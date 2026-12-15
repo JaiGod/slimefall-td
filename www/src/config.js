@@ -3,7 +3,7 @@
  * never hard-coded inside engine logic.
  */
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 export const W = 1280;            // logical field width  (32 grid units * 40px)
 export const H = 720;             // logical field height (18 grid units * 40px)
 export const GRID = 40;           // map authoring unit
@@ -36,8 +36,8 @@ export const SHAKE = { heavyHit: 1.5, critBig: 3, rail: 2.5, implosion: 7, meteo
  */
 export const DIFFICULTIES = {
   easy:   { id: 'easy',   name: 'Sprout',  emoji: '🌱', cash: 850, lives: 200, costX: 0.85, endWave: 40,  hpX: 0.9,  hpWave: 0.006, bossX: 0.75, speedX: 0.92, gems: 15, xp: 1.0 },
-  normal: { id: 'normal', name: 'Bloom',   emoji: '🌼', cash: 700, lives: 150, costX: 1.0,  endWave: 60,  hpX: 1.1,  hpWave: 0.012, bossX: 1.1, speedX: 1.0,  gems: 30, xp: 1.3 },
-  hard:   { id: 'hard',   name: 'Thorn',   emoji: '🌵', cash: 650, lives: 100, costX: 1.08, endWave: 80,  hpX: 1.2,  hpWave: 0.014, bossX: 1.3, speedX: 1.06, gems: 55, xp: 1.7 },
+  normal: { id: 'normal', name: 'Bloom',   emoji: '🌼', cash: 700, lives: 150, costX: 1.0,  endWave: 60,  hpX: 1.1,  hpWave: 0.013, bossX: 1.1, speedX: 1.0,  gems: 30, xp: 1.3 },
+  hard:   { id: 'hard',   name: 'Thorn',   emoji: '🌵', cash: 650, lives: 100, costX: 1.08, endWave: 80,  hpX: 1.2,  hpWave: 0.015, bossX: 1.35, speedX: 1.06, gems: 55, xp: 1.7 },
   chaos:  { id: 'chaos',  name: 'Chaos',   emoji: '💀', cash: 650, lives: 25,  costX: 1.2,  endWave: 100, hpX: 1.4,  hpWave: 0.018, bossX: 1.6, speedX: 1.12, gems: 100, xp: 2.4 },
 };
 
@@ -52,6 +52,11 @@ export const TARGET_MODES = ['first', 'last', 'strong', 'close'];
 /** Tower veterancy (in-game evolution) thresholds: pops needed per star. */
 export const VET_STARS = [150, 700, 2500, 9000];
 export const VET_BONUS = 0.05; // +5% dmg, range and attack speed per star
+
+/** The Watcher (Watcher Spire's summon, systems/summons.js). leash: how far from the spire it may hunt (× range);
+ *  reach: how far the eye's gaze reaches; bossX: share of gaze damage a boss takes; minionDrain: share of a minion's
+ *  health a Hollowmaw drains per second. */
+export const WATCHER = { alt: 70, speed: 170, leash: 1.25, reach: 240, bossX: 0.7, minionDrain: 0.15 };
 
 /** Player levels: xp needed for level n. */
 export const xpForLevel = (n) => Math.floor(120 * Math.pow(n, 1.6));

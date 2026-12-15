@@ -178,6 +178,10 @@ export const ACHIEVEMENTS = [
   // wave rewards, siege towers, mastery, daily login
   A('siege1', 'Heavy Ordnance', '💥', 'Build a Siege tower', 'siegeBuilt', 1, 30),
   A('siege25', 'Siege Engineer', '🏰', 'Build 25 Siege towers', 'siegeBuilt', 25, 100),
+  // 2.2: Paragons (recorded by the tower panel on ascension; paragonBest also rises with XP during play)
+  A('paragon1', 'Ascendant', '✦', 'Ascend a tower to its Paragon', 'paragonsMade', 1, 80),
+  A('paragon10', 'Pantheon', '🏛️', 'Ascend 10 Paragons', 'paragonsMade', 10, 150),
+  A('paragon100', 'Degree One Hundred', '💯', 'Raise a Paragon to degree 100', 'paragonBest', 100, 400),
   A('perfect10', 'Clean Sweep', '🧹', 'Clear 10 waves without a leak', 'perfectWaves', 10, 20),
   A('perfect250', 'Nothing Gets Through', '🚧', 'Clear 250 waves without a leak', 'perfectWaves', 250, 120),
   A('streak10', 'Untouchable', '🔥', 'Clear 10 waves in a row without a leak', 'bestStreak', 10, 50),

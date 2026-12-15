@@ -193,6 +193,28 @@ export function duckGeo() {
   ]);
 }
 
+/** Hollowmaw: a wide, dark maw across its front, ringed with pale fangs, and two small violet eyes above it. */
+export function mawGeo() {
+  const parts = [part(at(new THREE.SphereGeometry(1, 12, 8), 0.8, 0.5, 0, 0, 0, 0, [0.22, 0.36, 0.6]), '#07030c', 1)];
+  for (const [z, up] of [[-0.42, 1], [-0.14, 1], [0.14, 1], [0.42, 1], [-0.28, -1], [0, -1], [0.28, -1]]) {
+    parts.push(part(at(new THREE.ConeGeometry(0.07, 0.24, 4), 0.95, 0.5 + up * 0.2, z, up > 0 ? Math.PI : 0, 0, 0), '#efe4c8', 1, true));
+  }
+  for (const s of [-1, 1]) parts.push(part(at(new THREE.SphereGeometry(0.09, 6, 4), 0.74, 1.0, s * 0.26), '#c77dff', 2));
+  return merge(parts);
+}
+
+/** Bulwark: an iron-banded shield-plate armour over its back and brow (pairs with the carapace). */
+export function plateArmorGeo() {
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const a = -0.6 + i * 0.6;
+    parts.push(part(at(new THREE.BoxGeometry(0.62, 0.12, 1.25), -0.15 + i * 0.32, 1.0 - Math.abs(a) * 0.25, 0, 0, 0, -a * 0.55), '#8a929e', 1, true));
+    parts.push(part(at(new THREE.BoxGeometry(0.66, 0.05, 1.3), -0.15 + i * 0.32, 1.07 - Math.abs(a) * 0.25, 0, 0, 0, -a * 0.55), '#3a3f48', 1, true));
+  }
+  for (const s of [-1, 1]) parts.push(part(at(new THREE.SphereGeometry(0.08, 5, 3), 0.3, 1.0, s * 0.5), '#c79a3c', 1));
+  return merge(parts);
+}
+
 /** Shield shell. */
 export const bubbleGeo = () => new THREE.SphereGeometry(1, 20, 12);
 

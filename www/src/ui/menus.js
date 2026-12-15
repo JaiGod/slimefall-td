@@ -12,6 +12,7 @@ import { exportSave, importSave, claimQuest, refreshQuests, rollRelic, addStat, 
 import { fmt, encode, decode, dayKey, mulberry32, hashStr } from '../util.js';
 import { audio, MUSIC_CREDITS } from '../audio.js';
 import { kindLabel, dtypeChip, statRows, matchups, masteryRow, ROMAN } from './towerpanel.js';
+import { PARAGONS, PARAGON } from '../data/paragons.js';
 import { slimeTip, slimeColor } from './waveinfo.js';
 import { loginDialog, barList } from './rewards.js';
 import { mountTitleScene, wordmark, dripWordmark } from './titlescene.js';
@@ -37,7 +38,7 @@ export function title(app) {
   const questsReady = [...p.quests.daily, ...p.quests.weekly].filter((q) => q.progress >= q.goal && !q.claimed).length;
   let clicks = 0;
   const logo = h('div.tt-logo', { role: 'img', 'aria-label': 'Slimefall Tower Defense', onclick: () => { if (++clicks === 10 && !p.stats.logoEgg) { p.stats.logoEgg = 1; p.gems += 50; toast('🟢 blorp! You found a secret: +50 💎', 'good'); app.save(); } } }, wordmark(), h('div.tt-plate', h('span', 'Tower Defense')));
-  const cp = p.checkpoint, login = loginState(p);
+  const cp = p.checkpoint && MAP_MAP[p.checkpoint.cfg?.mapId] ? p.checkpoint : null, login = loginState(p); // a crafted save must not brick the title (security S1c)
   // one dominant action, then the other ways to play as a quiet list, then the collection as a dock
   const cta = (label, sub, fn) => h('button.tt-cta', { onclick: fn }, h('i.tt-go'), h('span.tt-cta-txt', h('b', label), h('small', sub)));
   const mode = (emoji, label, sub, fn) => h('button.tt-mode', { onclick: fn }, h('span.tt-em', emoji), h('span.tt-mode-txt', h('b', label), h('small', sub)));
@@ -105,14 +106,14 @@ export function world(app, mode = 'campaign') {
   });
   const titles = { campaign: '🗺️ The Verdant World', endless: '♾️ Endless — pick a map', sandbox: '🧪 Sandbox — pick a map', coop: '🤝 Local Co-op — pick a map' };
   r.append(h('div.page', h('div.page-head', h('button.btn.back', { onclick: () => app.show('title') }, '← Back'), h('h1', titles[mode]), chips(p)),
-    h('div.world', ...regions, h('div', { html: svg }), ...nodes),
+    h('div.world', ...regions, h('div', { trustedHtml: svg }), ...nodes),
     h('div.legend', Object.entries(TIER_INFO).map(([k, v]) => h('span', h('i', { style: { background: v.color } }), v.name)))));
 }
 
 export function mapDialog(app, m, mode = 'campaign') {
   const p = app.profile;
   let diff = 'normal', submode = mode;
-  const heroSel = h('div.hero-pick', p.heroes.map((id) => h('button.hp' + (p.hero === id ? '.on' : ''), { title: HERO_MAP[id].name, onclick: (e) => { p.hero = id; app.save(); heroSel.querySelectorAll('.hp').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, HERO_MAP[id].emoji)));
+  const heroSel = h('div.hero-pick', p.heroes.filter((id) => HERO_MAP[id]).map((id) => h('button.hp' + (p.hero === id ? '.on' : ''), { title: HERO_MAP[id].name, onclick: (e) => { p.hero = id; app.save(); heroSel.querySelectorAll('.hp').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); } }, HERO_MAP[id].emoji)));
   const diffs = h('div.diffs', Object.values(DIFFICULTIES).map((d) => h('button.diff' + (d.id === diff ? '.on' : ''), { onclick: (e) => { diff = d.id; diffs.querySelectorAll('.diff').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); } },
     h('b', `${d.emoji} ${d.name}`), h('small', `${d.endWave} waves · ❤️${d.lives}`), p.medals[m.id]?.[d.id] ? h('i', '🏅') : null)));
   const relics = p.equipped.map((id) => RELICS.find((r) => r.id === id)?.emoji).join(' ') || 'none';
@@ -128,7 +129,8 @@ export function mapDialog(app, m, mode = 'campaign') {
     p.medals[m.id]?.endless ? h('p.muted', `♾️ Best endless wave: ${p.medals[m.id].endless}`) : null),
   [cp ? { label: `▶ Continue (wave ${cp.wave})`, onclick: () => app.startGame(cp.cfg, cp) } : null,
     { label: mode === 'sandbox' ? '🧪 Start Sandbox' : mode === 'endless' ? '♾️ Start Endless' : mode === 'coop' ? '🤝 Start Co-op' : '▶ Play', cls: 'primary',
-      onclick: () => app.startGame({ mapId: m.id, diff: mode === 'sandbox' ? 'easy' : diff, mode: submode, coop: mode === 'coop' }) }].filter(Boolean), { wide: true });
+      onclick: () => app.startGame({ mapId: m.id, diff: mode === 'sandbox' ? 'easy' : diff, mode: submode, coop: mode === 'coop' }) },
+    mode === 'sandbox' ? { label: '🌐 Play online with a friend', onclick: () => { import('../net/ui.js').then((n) => n.openLobby(app, { mapId: m.id })); } } : null].filter(Boolean), { wide: true });
 }
 
 export function drawPreview(c, m) {
@@ -262,8 +264,8 @@ export function leaderboard(app) {
   const boards = Object.keys(lb).sort();
   page(app, '🏆 Leaderboards', h('p.muted', 'Local leaderboards on this device. Online leaderboards plug in via the cloud adapter — see docs/BACKEND.md.'),
     boards.length ? h('div.boards', boards.map((b) => {
-      const [kind, id] = b.split(':'); const label = kind === 'endless' ? `♾️ Endless — ${MAP_MAP[id]?.name}` : kind === 'daily' ? `📅 Daily ${id}` : `🧭 Expedition`;
-      return h('div.board', h('h3', label), h('ol', lb[b].map((e) => h('li', h('b', fmt(e.score)), ` ${e.name} · ${new Date(e.at).toLocaleDateString()}`))));
+      const [kind, id] = b.split(':'); const label = kind === 'endless' ? `♾️ Endless — ${MAP_MAP[id]?.name ?? id}` : kind === 'daily' ? `📅 Daily ${id}` : `🧭 Expedition`;
+      return h('div.board', h('h3', label), h('ol', (Array.isArray(lb[b]) ? lb[b] : []).map((e) => h('li', h('b', fmt(e.score)), ` ${e.name} · ${new Date(e.at).toLocaleDateString()}`))));
     })) : h('p', 'No scores yet — play Endless, Daily or Expedition modes!'));
 }
 
@@ -312,6 +314,8 @@ function towerDetail(t, p) {
     h('div.ranks', MASTERY_RANKS.slice(1).map((r, i) => h('span.rank' + (mi.rank > i ? '.on' : ''), h('b', r.name), h('small', `${fmt(r.pops)} pops`), h('small', `−${Math.round((i + 1) * MASTERY_DISCOUNT * 100)}% cost`)))),
     t.paths.map((path, i) => h('div.path.p' + i + (t.levels ? '.mark' : ''), h('div.path-name', t.levels ? 'Marks II to V' : path.name),
       h('ol', path.ups.map((u) => h('li', h('b', u.name), ` ($${fmt(u.cost)}): `, (u.desc || describeMods(u.mods)).replace(/^Mk [IV]+ · /, '')))))),
+    PARAGONS[t.id] && !t.levels ? h('div.paragon-box', h('div.altar-head', h('b', `✦ Paragon: ${PARAGONS[t.id].name}`)), h('p.p-title', PARAGONS[t.id].title), h('small.altar-sub', PARAGONS[t.id].desc),
+      h('small.altar-sub', `Ascend a tier-5 ${t.name} by sacrificing ${PARAGON.minVictims} or more ${t.name}s and spending ${fmt(PARAGON.xpNeed)} XP points (earned by using towers). Their spend, tiers and XP set its degree, 1 to 100.`)) : null,
     h('p.muted', t.levels ? 'Siege towers have a single upgrade track. Every mark rebuilds the tower into something visibly bigger.'
       : 'Crosspath rule: up to 7 tiers in total, and only one path may reach tier 3 or higher (for example 5-2-0, 4-2-1 or 3-2-2).')), [], { wide: true });
 }
@@ -341,8 +345,8 @@ export function settingsBody(app, { ingame = false } = {}) {
     h('div.field.inline', h('label', 'Particles'), q),
     ingame ? null : [
       h('h3', 'Save'),
-      h('div.row', h('button.btn.small', { onclick: () => { const code = exportSave(p); navigator.clipboard?.writeText(code); modal('Export save', h('textarea.code', { readonly: true }, code), [{ label: 'Done' }]); } }, 'Export'),
-        h('button.btn.small', { onclick: () => { const ta = h('textarea.code', { placeholder: 'Paste save code…' }); modal('Import save', ta, [{ label: 'Import', cls: 'primary', onclick: () => { try { Object.assign(p, importSave(ta.value)); app.save(true); toast('Save imported', 'good'); app.show('title'); } catch { toast('That save code is not valid', 'bad'); return false; } } }]); } }, 'Import'),
+      h('div.row', h('button.btn.small', { onclick: () => { const code = exportSave(p); navigator.clipboard?.writeText(code).catch(() => {}); modal('Export save', h('textarea.code', { readonly: true }, code), [{ label: 'Done' }]); } }, 'Export'),
+        h('button.btn.small', { onclick: () => { const ta = h('textarea.code', { placeholder: 'Paste save code…' }); modal('Import save', ta, [{ label: 'Import', cls: 'primary', onclick: () => { try { const np = importSave(ta.value); for (const k of Object.keys(p)) delete p[k]; for (const k of Object.keys(np)) p[k] = np[k]; app.save(true); toast('Save imported', 'good'); app.show('title'); } catch { toast('That save code is not valid', 'bad'); return false; } } }]); } }, 'Import'),
         h('button.btn.small.danger', { onclick: () => { if (confirm('Erase ALL progress? This cannot be undone.')) { Object.assign(p, defaultProfile()); app.save(true); app.show('title'); } } }, 'Erase progress')),
       h('p.muted', 'Keyboard: Space starts a wave, F changes speed, 1/2/3 upgrade a path, Tab changes targeting, Del sells, V walks, Esc cancels or pauses, Shift+click places several.'),
       h('p.muted', `Slimefall TD v${VERSION}. Original game, MIT licensed.`)],
@@ -361,7 +365,8 @@ export function settings(app) { modal('Settings', settingsBody(app), [{ label: '
 // ═════════════════════════ STATISTICS ═════════════════════════
 const MODE_NAME = { campaign: 'Campaign', endless: 'Endless', daily: 'Daily challenge', challenge: 'Challenges', rogue: 'Expedition', coop: 'Local co-op' };
 export function stats(app) {
-  const p = app.profile, S = p.stats, L = p.lastGame, n = (k) => S[k] || 0;
+  // lastGame is not covered by the save sanitizer: a hand-edited or older summary without a dmg list must not crash the page
+  const p = app.profile, S = p.stats, L = p.lastGame && Array.isArray(p.lastGame.dmg) ? p.lastGame : null, n = (k) => S[k] || 0;
   const time = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min` : `${Math.floor(sec / 60)} min`);
   const best = Object.entries(p.records.wave).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]);
   const endless = Object.entries(p.medals).filter(([, m]) => m.endless).sort((a, b) => b[1].endless - a[1].endless).slice(0, 5);
@@ -395,7 +400,7 @@ function dailyDialog(app) {
   const lb = p.leaderboard['daily:' + dayKey()] || [];
   modal(`📅 Daily Challenge — ${dayKey()}`, h('div',
     h('p', `🗺️ ${m.name} · 🌼 Bloom · 40 waves · Hero: ${HERO_MAP[cfg.heroId].emoji} ${HERO_MAP[cfg.heroId].name}`),
-    h('ul', cfg.modifiers.map((id) => { const md = MODIFIERS.find((x) => x.id === id); return h('li', `${md.emoji} ${md.name} — ${md.desc}`); })),
+    h('ul', cfg.modifiers.map((id) => { const md = MODIFIERS.find((x) => x.id === id); return md ? h('li', `${md.emoji} ${md.name} — ${md.desc}`) : null; })),
     h('p', `🔥 Streak: ${p.daily.streak}${done ? ' · ✅ Completed today' : ''}`),
     lb.length ? h('p.muted', `Your best today: ❤️ ${lb[0].score} lives remaining`) : null,
     h('p.muted', 'Same seed for every player today. Rewards: +40 💎 bonus.')),
@@ -421,7 +426,11 @@ export function challengeEditor(app, preset = null) {
   modal('🏁 Challenge Editor', h('div.editor',
     h('label', 'Name', name), h('div.grid2', h('label', 'Map', map), h('label', 'Difficulty', diff), h('label', 'Start cash', cash), h('label', 'Lives', lives), h('label', 'Start wave', sw), h('label', 'End wave', ew), h('label', 'Max tier', mt), h('label.ck', hero, ' Heroes allowed')),
     h('h3', 'Modifiers'), modBox, h('h3', 'Allowed towers (tap to ban)'), towBox),
-  [{ label: '📋 Copy share link', onclick: () => { const url = `${location.origin}${location.pathname}?challenge=${encode(collect())}`; navigator.clipboard?.writeText(url); toast('🔗 Link copied!', 'good'); return false; } },
+  [{ label: '📋 Copy share link', onclick: () => { const url = `${location.origin}${location.pathname}?challenge=${encode(collect())}`;
+    // the clipboard is missing on http:// and can refuse: only claim success when it worked, and show the link otherwise
+    const fallback = () => modal('Share link', h('textarea.code', { readonly: true }, url), [{ label: 'Done' }]);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => toast('🔗 Link copied!', 'good'), fallback); else fallback();
+    return false; } },
     { label: '📥 Import code', onclick: () => { const ta = h('textarea.code', { placeholder: 'Paste challenge code or link…' }); modal('Import challenge', ta, [{ label: 'Load', cls: 'primary', onclick: () => { try { const raw = ta.value.includes('challenge=') ? ta.value.split('challenge=')[1] : ta.value; challengeEditor(app, decode(raw)); } catch { toast('Invalid code', 'bad'); return false; } } }]); } },
     { label: '▶ Play', cls: 'primary', onclick: () => play(collect()) }], { wide: true });
 }
@@ -429,15 +438,16 @@ export function challengeEditor(app, preset = null) {
 // ═════════════════════════ EXPEDITION (roguelike) ═════════════════════════
 const STAGES = [{ waves: [1, 15], cash: 700 }, { waves: [16, 30], cash: 4200 }, { waves: [31, 45], cash: 11000 }, { waves: [46, 60], cash: 24000 }];
 export function expedition(app) {
+  { const r = app.profile.rogue; if (r && (!MAP_MAP[r.maps?.[r.stage]] || !Number.isInteger(r.stage))) app.profile.rogue = null; } // a corrupt run is dropped (security S1c)
   const p = app.profile, run = p.rogue;
   const best = p.leaderboard['rogue:best']?.[0]?.score || 0;
   page(app, '🧭 Expedition',
     h('div.expo',
       h('p', 'A roguelike run across 4 random maps. You only get a random draft of towers. Win a stage to pick a reward — relics, new towers, cash or lives. Curses appear deeper in. Lives carry over. Lose once and the run ends.'),
       h('p.muted', `Best: stage ${best}/4 · Completed runs: ${p.stats.rogueWins || 0}`),
-      run ? h('div.run', h('h3', `Current run — Stage ${run.stage + 1}/4`), h('p', `❤️ ${run.lives} · Towers: ${run.allowed.map((id) => TOWER_MAP[id].emoji).join(' ')}`),
-        h('p', `Run relics: ${run.relics.map((id) => RELICS.find((r) => r.id === id).emoji).join(' ') || 'none'} · Curses: ${run.curses.map((id) => MODIFIERS.find((m) => m.id === id).emoji).join(' ') || 'none'}`),
-        h('button.btn.primary', { onclick: () => rogueStart(app) }, `▶ Enter stage ${run.stage + 1}: ${MAP_MAP[run.maps[run.stage]].name}`),
+      run ? h('div.run', h('h3', `Current run — Stage ${run.stage + 1}/4`), h('p', `❤️ ${run.lives} · Towers: ${run.allowed.map((id) => TOWER_MAP[id]?.emoji ?? '❔').join(' ')}`),
+        h('p', `Run relics: ${run.relics.map((id) => RELICS.find((r) => r.id === id)?.emoji ?? '❔').join(' ') || 'none'} · Curses: ${run.curses.map((id) => MODIFIERS.find((m) => m.id === id)?.emoji ?? '❔').join(' ') || 'none'}`),
+        h('button.btn.primary', { onclick: () => rogueStart(app) }, `▶ Enter stage ${run.stage + 1}: ${MAP_MAP[run.maps[run.stage]]?.name ?? '?'}`),
         h('button.btn.danger', { onclick: () => { p.rogue = null; app.save(); expedition(app); } }, 'Abandon run'))
         : h('button.btn.primary.big', { onclick: () => { newRun(app); expedition(app); } }, '🧭 Begin new Expedition')));
 }
@@ -479,5 +489,5 @@ export function rogueStageEnd(app, won, wave) {
   ].sort(() => r() - 0.5).slice(0, 3).map((o) => ({ ...o, val: o.make() }));
   app.save(true);
   const m = modal(`✅ Stage ${run.stage} cleared!`, h('div', h('p', 'Choose a reward:'), h('div.cards.small', opts.map((o) => h('button.rcard', { onclick: () => { o.apply(o.val); app.save(true); m.close(); app.quitGame(); app.show('expedition'); } }, h('b', o.label), h('small', o.text(o.val))))),
-    run.curses.length ? h('p.muted', `⚠️ Curse added: ${MODIFIERS.find((x) => x.id === run.curses[run.curses.length - 1]).name}`) : null), [], { locked: true });
+    run.curses.length ? h('p.muted', `⚠️ Curse added: ${MODIFIERS.find((x) => x.id === run.curses[run.curses.length - 1])?.name ?? '?'}`) : null), [], { locked: true });
 }

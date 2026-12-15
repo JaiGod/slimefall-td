@@ -105,6 +105,7 @@ async function loadView(defId) {
 async function bakeTower(defId, levels) {
   const v = await loadView(defId); if (!v.model) { scene.remove(v.group); return null; }
   const frames = [], meta = { levels: {} };
+  levels = levels.filter((lv) => lv < 6 || v.cm?.has6);          // level 6 (Paragon) only for models that have Paragon parts; others reuse level 5
   for (const lv of levels) {
     v.setLevel(lv, true); v.animate(0, 0, { angle: 0, recoil: 0, aims: true, heat: 0 }); v.group.updateMatrixWorld(true);
     const bones = v.mesh.skeleton?.bones || [], tset = new Set();
@@ -211,7 +212,7 @@ window.__bake = async (items, quality = 0.9) => {
     const t0 = performance.now(); let r = null;
     if (id.startsWith('prop:')) r = await bakeProp(id.slice(5), [0]);
     else if (id.startsWith('set:')) r = await bakeProp(id.slice(4), [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i * Math.PI) / 4));
-    else r = await bakeTower(id, id.startsWith('fusion:') ? [3, 4, 5] : [1, 2, 3, 4, 5]);
+    else r = await bakeTower(id, id.startsWith('fusion:') ? [3, 4, 5] : id.startsWith('hero:') ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6]);
     if (!r) { out.push({ id, missing: true }); continue; }
     out.push({ id, data: r.atlas.toDataURL('image/webp', quality), w: r.atlas.width, h: r.atlas.height, meta: r.meta, ms: Math.round(performance.now() - t0) });
   }

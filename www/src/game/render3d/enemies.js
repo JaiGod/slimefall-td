@@ -97,6 +97,8 @@ const LOOK = {
   titan: { acc: [['horns', '#ffffff'], ['brows', '#ffffff']] },
   royal: { acc: [['crown', '#ffffff'], ['brows', '#ffffff']], accY: 1.08 },
   colossus: { acc: [['horns', '#ffffff'], ['shards', '#b79cff'], ['brows', '#ffffff']] },
+  hollowmaw: { acc: [['maw', '#ffffff']], sx: 1.12, sy: 0.92, hop: 0.6, freq: 0.8 },
+  bulwark: { acc: [['plates', '#ffffff'], ['brows', '#ffffff']], sx: 1.22, sy: 0.8, sz: 1.18, hop: 0.3, freq: 0.6 },
 };
 const PLAIN = {};
 
@@ -117,7 +119,7 @@ export class EnemyLayer {
       antenna: acc(GEO.antennaGeo(), 200), wing: acc(GEO.wingGeo(), 400, true), fin: acc(GEO.finGeo(), 400), hood: acc(GEO.hoodGeo(), 100, true),
       staff: acc(GEO.staffGeo(), 100), ring: acc(GEO.ringGeo(), 400), flame: acc(GEO.flameGeo(), 400), moss: acc(GEO.mossGeo(), 100, true),
       horns: acc(GEO.hornsGeo(), 200, true), crown: acc(GEO.crownGeo(), 100, true), brows: acc(GEO.browsGeo(), 400), duck: acc(GEO.duckGeo(), 20),
-      golem: acc(GEO.golemGeo(), 200, true),
+      golem: acc(GEO.golemGeo(), 200, true), maw: acc(GEO.mawGeo(), 200, true), plates: acc(GEO.plateArmorGeo(), 200, true),
     };
     // shields
     const bg = GEO.bubbleGeo(); this.bubbleParams = new THREE.InstancedBufferAttribute(new Float32Array(200 * 4), 4); this.bubbleParams.setUsage(THREE.DynamicDrawUsage);
@@ -129,7 +131,7 @@ export class EnemyLayer {
     this.air = new Sprites(scene, 1500, { additive: true }, 5);
     this.over = new Sprites(scene, 2400, { depthTest: false }, 9);
     this.col = { shadow: hex('#000000'), black: hex('#05020a'), sap: hex('#d99a1e'), ice: hex('#bfeaff'), fire: hex('#ff7a2a'), poison: hex('#9bff3d'), phase: hex('#c9c9ff'),
-      fort: hex('#b0bec5'), regen: hex('#76ff03'), gold: hex('#ffe27a'), white: hex('#ffffff'), barBg: hex('#0b0e14'), hp: hex('#5fd35f'), hpMid: hex('#ffc93c'), hpLow: hex('#ff5a4d'),
+      fort: hex('#b0bec5'), drain: hex('#8a3dff'), regen: hex('#76ff03'), gold: hex('#ffe27a'), white: hex('#ffffff'), barBg: hex('#0b0e14'), hp: hex('#5fd35f'), hpMid: hex('#ffc93c'), hpLow: hex('#ff5a4d'),
       shield: hex('#5fd7ff'), minion: hex('#64b5f6'), void: hex('#b14dff'), rage: hex('#ff3b5c'), warp: hex('#7fdcff'), heal: hex('#8cff6b'), brass: hex('#ffffff'), cast: hex('#9dff7a') };
     this.types = new Map();      // type id → { color: THREE.Color, look, tints: [Color] }
     this.bosses = new Map();     // enemy id → rig
@@ -253,6 +255,11 @@ export class EnemyLayer {
       if (frozen) this.groundSprite(gx, gy, r * 3.0, CELL.spark, C.ice, 0.75, e.wob);
       if (e.phase) this.groundSprite(gx, gy, r * 2.9, CELL.dash, C.phase, 0.8, t * 1.5 + e.wob);
       if (e.fortified) this.groundSprite(gx, gy, r * 2.8, CELL.ring, C.fort, 0.85);
+      if (e.capT > 0) this.groundSprite(gx, gy, r * (2.4 + (1 - e.capT / 0.25) * 1.6), CELL.ring, C.white, e.capT / 0.25);        // Bulwark: a hit was capped — a ward ripple
+      if (e.draining > 0) {                                                                                                     // Hollowmaw: drinking a summon / minion's strength
+        this.groundSprite(gx, gy, r * (3.2 + Math.sin(t * 9 + e.wob) * 0.4), CELL.dash, C.drain, 0.85, -t * 2);
+        const dt2 = e.drainTo; if (dt2 && fancy) for (let k = 0; k < 3; k++) { const u = ((t * 1.6 + k / 3 + e.wob) % 1), x = dt2.x + (e.x - dt2.x) * u, y = dt2.y + (e.y - dt2.y) * u; this.billboard(this.air, x, 10 + (dt2.alt || 20) * (1 - u), y, 7, 7, CELL.blob, C.drain, Math.sin(u * Math.PI)); }
+      }
       if (L.gold) this.groundSprite(gx, gy, r * 4.2, CELL.blob, C.gold, 0.45 + 0.15 * Math.sin(t * 7));
       const top = lift + Y * 1.25;
       if (e.regen || e.healing) this.billboard(this.over, gx + r * 0.75, top + 2, gy, r * 0.9, r * 0.9, CELL.plus, e.healing ? C.heal : C.regen, 0.75 + 0.25 * Math.sin(t * 6 + e.wob));

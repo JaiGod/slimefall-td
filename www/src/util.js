@@ -71,8 +71,12 @@ export function segDist2(px, py, ax, ay, bx, by) {
 
 /** URL-safe base64 for share codes (challenge editor, save export). */
 export const encode = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** JSON.parse that drops prototype-chain keys (a crafted save/challenge/peer message cannot reach __proto__). */
+export const safeParse = (text) => JSON.parse(text, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v));
+export const MAX_CODE = 4 * 1024 * 1024;   // a real save code is 2–60 KB; refuse anything absurd before decoding
 export function decode(str) {
+  if (typeof str !== 'string' || str.length > MAX_CODE) throw new Error('code too long');
   str = str.trim().replace(/-/g, '+').replace(/_/g, '/');
   while (str.length % 4) str += '=';
-  return JSON.parse(decodeURIComponent(escape(atob(str))));
+  return safeParse(decodeURIComponent(escape(atob(str))));
 }

@@ -48,7 +48,7 @@ Build towers. Raise heroes. Fuse elements. Hold the line against an ocean of sli
 
 ### 🗼 Towers & combat
 - **35 unique towers** across 7 classes: 🎯 Primary · 🔥 Elemental · 🔭 Precision · 🕸️ Traps · 🐝 Support · 🐉 Summoners · 💥 Siege
-- **474 upgrades**: 30 towers with 3 paths × 5 tiers, plus 6 siege towers that grow from Mk I to Mk V, including the ☀️ Sun God Temple, which grows stronger on towers you sacrifice to it
+- **482 upgrades and 30 Paragons**: 30 towers with 3 paths × 5 tiers, each able to ascend into a Paragon (degree 1–100) by sacrificing copies of itself and spending XP; plus 8 single-track towers that grow from Mk I to Mk V: six siege towers including the ☀️ Sun God Temple and its red partner the ⛩️ Crimson Sanctum, and the 👁️ Watcher Spire, which summons a giant eye over the road
 - 📐 **Triad crosspathing**: up to 7 tiers total, only one path reaches tier 3+ (5‑2‑0, 4‑2‑1, 3‑2‑2…)
 - 💥 **Six siege towers**: ☀️ Sun God Temple (a sun beam that grows mighty on the towers you offer at its altar), ☄️ Arcane Obliterator (meteors), ⛈️ Tesla Nexus (forking chain lightning), 🌋 Inferno Forge (a beam that burns hotter the longer it holds), 🏯 Railgun Bastion (a slug through the whole line), 🌌 Void Annihilator (black holes)
 - **12 attack styles**: projectiles, beams, chain lightning, line lasers, pulses, auras, traps, orbiting blades, artillery, summons, sustained beams, singularities
@@ -232,7 +232,7 @@ slimefall-td/
 - 🔨 [Building](docs/BUILDING.md): Android Studio, Xcode, Electron
 - 🏪 [Store release](docs/STORE_RELEASE.md): Google Play & App Store checklist
 - ☁️ [Backend](docs/BACKEND.md): cloud saves, online leaderboards, multiplayer plan
-- 🗺️ [Roadmap](docs/ROADMAP.md): what's next (guilds, PvP, online co‑op…)
+- 🗺️ [Roadmap](docs/ROADMAP.md): what's next (guilds, PvP, more online modes…)
 
 ---
 
@@ -241,8 +241,10 @@ slimefall-td/
 ✅ Shipped · 🛠️ Next up · 💭 Planned (needs a server). See [ROADMAP.md](docs/ROADMAP.md).
 
 ✅ **2.1:** rebalanced towers and tougher slimes · ☀️ Sun God Temple · 🚶 Walk mode · Classic 2D redrawn from the 3D models · bug fixes
+
+✅ **2.2:** ✦ Paragons for all 30 towers · 👁️ Watcher Spire · ⛩️ Crimson Sanctum · two new slimes · 🌐 online Sandbox with a friend · jumping, climbing and gamepad in Walk mode · tilted camera with a real sky · security hardening · mobile polish
 ✅ **2.0:** 3D world · Blender-modelled towers with five visual levels · 5 siege towers · 7 specialist slimes · wave rewards · daily login · statistics · real soundtrack
-✅ 36 towers / 474 upgrades · ✅ heroes · ✅ bosses · ✅ fusion · ✅ weather · ✅ roguelike · ✅ daily · ✅ editor · ✅ sandbox · ✅ local co‑op · ✅ quests · ✅ achievements · ✅ research · ✅ relics · ✅ crafting · ✅ prestige · ✅ seasonal events · ✅ local leaderboards · ✅ save export/import
+✅ 38 towers / 482 upgrades · ✅ heroes · ✅ bosses · ✅ fusion · ✅ weather · ✅ roguelike · ✅ daily · ✅ editor · ✅ sandbox · ✅ local co‑op · ✅ quests · ✅ achievements · ✅ research · ✅ relics · ✅ crafting · ✅ prestige · ✅ seasonal events · ✅ local leaderboards · ✅ save export/import
 🛠️ Google Play listing · 🛠️ App Store build · 🛠️ more maps & towers
 💭 ☁️ online cloud save · 💭 🌍 global leaderboards · 💭 🤝 online co‑op · 💭 ⚔️ PvP · 💭 🛡️ guilds
 

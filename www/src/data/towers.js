@@ -1,5 +1,6 @@
 /**
- * towers.js — the full tower roster: 30 towers × 3 paths × 5 tiers = 450 upgrades, plus six SIEGE towers × 4 Marks = 24 (36 towers, 474 upgrades).
+ * towers.js — the full tower roster: 30 towers × 3 paths × 5 tiers = 450 upgrades, plus six SIEGE towers, the Watcher Spire and
+ * the Crimson Sanctum × 4 Marks = 32 (38 towers, 482 upgrades). Every roster tower also has a Paragon (data/paragons.js).
  *
  * BASE STATS (all optional depending on `kind`):
  *   kind     proj | beam | aoe | aura | trap | orbit | support | farm | summon | mortar | siegebeam | vortex
@@ -33,6 +34,11 @@
  *              sunfireR, flare (seconds between Corona flares), flareR, flareMul, strikeEvery (sun strike every Nth beam),
  *              (radiance R 0..1 multiplies damage and beam speed by 1 + radMax × R and adds up to +12 pierce, +6 beam width)
  *              strikeMul, strikeR
+ *   watcher:   (Watcher Spire, systems/summons.js) rate = gaze charge time, dmg = gaze damage, pierce = slimes on the gaze line,
+ *              lineW, summonCd (rift recharge s), summonDur (s the Watcher stays), wR (body radius), split (side beams), splitMul,
+ *              gazeBurst (impact blast share), burstR
+ *   sanctum:   (Crimson Sanctum, systems/temple.js) range = aura; sanctDmg (+temple damage), sanctRad (+radMax), sanctOffer
+ *              (+offering efficiency), sanctTrickle (radiance $/s during waves), sanctPierce, sanctFlare (shorter Corona interval)
  *   aim: default targeting mode for a new tower (e.g. 'strong'); boss may be negative (weak against behemoths).
  *   Stat names must not end in a capital X — that suffix means "multiply" in upgrade mods.
  *
@@ -409,6 +415,23 @@ export const TOWERS = [
         ['Monastery', 4400, { lifeRegen: 3, buffRate: 0.08 }], ['Zen Garden', 18000, { lifeRegen: 10, buffRate: 0.12, buffDmg: 2 }]]),
     ] },
 
+
+  // The Watcher Spire: charges a rift, then summons the Watcher — an eye-like cosmic sentinel that hovers over the road
+  // for a few seconds and burns the strongest slimes with gaze beams. The biggest burst in the game while it is out;
+  // nothing at all while the rift recharges. Rules: systems/summons.js, docs/BALANCING.md "Watcher Spire".
+  { id: 'watcher', name: 'Watcher Spire', emoji: '👁️', color: '#7f5cff', cat: 'summon', cost: 3200, levels: true, aim: 'strong',
+    desc: 'An obsidian spire around a sleeping rift. When the rift is charged it opens, and the Watcher comes out to stare down the strongest slimes. Devastating for a few seconds, then it must recharge.',
+    kind: 'watcher', range: 220, rate: 1.1, dmg: 150, pierce: 3, lineW: 10, dtype: 'magic', ap: true, summonCd: 45, summonDur: 8, wR: 22,
+    paths: [
+      P('Mark', [
+        ['Lidless Focus', 4500, { dmg: 130, detect: true, summonDur: 2, rangeX: 1.1, wR: 3 }, 'Mk II · +130 gaze damage, the Watcher stays 2s longer, and it sees Phase slimes.'],
+        ['Prismatic Iris', 9500, { dmg: 280, split: 2, splitMul: 0.45, pierce: 2, wR: 3 }, 'Mk III · Every gaze splits two side beams onto the next strongest slimes for 45%.'],
+        ['Collapsing Gaze', 19000, { dmg: 760, gazeBurst: 0.4, burstR: 70, summonCd: -8, rateX: 0.85, wR: 3 }, 'Mk IV · The gaze bursts where it lands (40% in a blast). The rift recharges 8s sooner.'],
+        ['The Watcher Wakes', 40000, { dmg: 3000, pierce: 4, split: 1, summonDur: 4, summonCd: -7, rateX: 0.85, wR: 3, ability: { id: 'vigil', name: 'Unblinking Vigil', cd: 90, dur: 8 } },
+          'Mk V · The Watcher fully wakes: enormous gaze damage, a longer watch. Ability: Unblinking Vigil summons it at once (or keeps it 8s longer) and it gazes 60% faster.'],
+      ]),
+    ] },
+
   // ───────────────────────────── SIEGE ─────────────────────────────
   // Mid/late-game centrepieces. One linear upgrade track (Mk I–V), no crosspaths, so each one is
   // deliberately lopsided: see docs/BALANCING.md "Siege towers" for what each is best and worst against.
@@ -494,9 +517,25 @@ export const TOWERS = [
           'Mk V · Every 3rd beam calls a sun strike from the sky. Ability: Wrath of the Sun spears the biggest slimes with sun strikes for 6s.'],
       ]),
     ] },
+
+  // The Crimson Sanctum: the Sun God Temple's red counterpart. A support tower that empowers every Sun God Temple inside
+  // its aura (beam damage, radiance, offering efficiency, a radiance trickle). A temple takes its strongest sanctum in
+  // full and the second-strongest at 25%; more do nothing. Rules: systems/temple.js, docs/BALANCING.md "Crimson Sanctum".
+  { id: 'sanctum', name: 'Crimson Sanctum', emoji: '⛩️', color: '#c8102e', cat: 'siege', cost: 2600, levels: true,
+    desc: 'A crimson-and-gold shrine that feeds the Sun God Temples near it: their beams burn hotter and their altars take more from every offering. On its own it only throws embers.',
+    kind: 'sanctum', range: 190, rate: 1.4, dmg: 6, pierce: 1, dtype: 'fire', sanctDmg: 0.12, sanctOffer: 0.25,
+    paths: [
+      P('Mark', [
+        ['Blood Lanterns', 4000, { sanctDmg: 0.08, sanctRad: 0.25, dmg: 4, rangeX: 1.1 }, 'Mk II · Linked temples +20% damage in all, and their full radiance is worth 25% more.'],
+        ['Ember Tithe', 7500, { sanctTrickle: 60, sanctPierce: 4, sanctOffer: 0.15 }, 'Mk III · The sanctum feeds each linked altar $60 of radiance every second of a wave. Linked beams pierce 4 more.'],
+        ['Scarlet Corona', 14000, { sanctDmg: 0.15, sanctFlare: 0.3, sanctOffer: 0.2, dmg: 10 }, 'Mk IV · Linked temples +35% damage; their Corona flares come 30% sooner.'],
+        ['Blood Moon', 28000, { sanctDmg: 0.25, sanctRad: 0.25, sanctTrickle: 140, ability: { id: 'bloodmoon', name: 'Blood Moon', cd: 75, dur: 10 } },
+          'Mk V · Linked temples +60% damage, +50% at full radiance, $200 of radiance a second. Ability: Blood Moon — for 10s linked temples fire twice as fast and every beam calls a sun strike.'],
+      ]),
+    ] },
 ];
 
-export const TOWER_MAP = Object.fromEntries(TOWERS.map((t) => [t.id, t]));
+export const TOWER_MAP = Object.assign(Object.create(null), Object.fromEntries(TOWERS.map((t) => [t.id, t]))); // no prototype: TOWER_MAP['constructor'] is undefined
 export const CATEGORIES = [
   { id: 'primary', name: 'Primary', emoji: '🎯' },
   { id: 'elemental', name: 'Elemental', emoji: '🔥' },
@@ -528,6 +567,10 @@ const LABELS = {
   impact: (v) => `impact shockwaves (${Math.round(v * 100)}%)`, pierceRamp: (v) => `+${Math.round(v * 100)}% damage per slime pierced`, global: () => 'global range',
   sunfire: () => 'leaves sun-fire on the road', flare: (v) => `solar corona every ${v}s`, strikeEvery: (v) => `sun strike every ${v} beams`,
   offerCap: (v) => `altar holds +$${v.toLocaleString()} of offerings`, radMax: (v) => `+${Math.round(v * 100)}% damage and beam speed at full radiance`,
+  summonDur: (v) => `the Watcher stays ${v}s longer`, summonCd: (v) => `rift recharges ${-v}s sooner`, split: (v) => `${v} split gaze beams`,
+  gazeBurst: (v) => `gaze bursts for ${Math.round(v * 100)}%`, sanctDmg: (v) => `linked temples +${Math.round(v * 100)}% damage`,
+  sanctRad: (v) => `linked temples +${Math.round(v * 100)}% at full radiance`, sanctOffer: (v) => `offerings +${Math.round(v * 100)}% to linked altars`,
+  sanctTrickle: (v) => `+$${v} radiance per second to linked altars`, sanctPierce: (v) => `linked beams +${v} pierce`, sanctFlare: (v) => `linked coronas ${Math.round(v * 100)}% sooner`,
   holes: (v) => `+${v} singularity`, implode: (v) => `implosion (${v}× damage)`, execute: (v) => `erases non-boss slimes under ${Math.round(v * 100)}% health`, pull: (v) => `+${v} pull`,
 };
 export function describeMods(m) {

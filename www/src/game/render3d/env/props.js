@@ -17,7 +17,7 @@ import { mergeGeometries } from '../../../../vendor/three/utils/BufferGeometryUt
 import { W, H } from '../../../config.js';
 import { mulberry32 } from '../../../util.js';
 import { smooth, fbm, hash2, col } from './util.js';
-import { EXT } from './terrain.js';
+import { EXT, HAZE_VIEW, HAZE_GLSL } from './terrain.js';
 import { EYE } from '../towers.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color(), _n = new THREE.Matrix3();
@@ -53,7 +53,7 @@ function propMaterial(kind, U, opt = {}) {
   const sway = { value: opt.sway || 0 }, bob = { value: opt.bob || 0 }, glow = { value: opt.glow ?? 1.5 };
   mat.userData.glow = glow;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: U.time, uHaze: U.haze, uSway: sway, uBob: bob, uGlow: glow, uWind: U.wind, uEye: EYE });
+    Object.assign(s.uniforms, { uTime: U.time, uHaze: U.haze, uSway: sway, uBob: bob, uGlow: glow, uWind: U.wind, uEye: EYE }, HAZE_VIEW);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uSway, uBob, uWind; attribute float aHaze; varying float vHaze;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vHaze = aHaze;
@@ -65,11 +65,11 @@ function propMaterial(kind, U, opt = {}) {
           transformed.z += bend * 0.6 * sin(uTime * 1.1 + ph * 1.7);
         #endif
         ${kind === 'flag' ? 'transformed += normal * sin(uTime * 5.0 + position.y * 4.0 + position.x * 5.0 + position.z * 5.0) * 0.07 * uWind;' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze; uniform float uGlow, uEye; varying float vHaze;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze; uniform float uGlow, uEye, uHazeMode; uniform vec3 uHazeRange; varying float vHaze;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if (uEye > 0.0 && fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25)) + 0.125) > smoothstep(14.0, 34.0, length(vViewPosition))) discard;   // Walk mode: screen-door fade right at the camera`)
       .replace('#include <emissivemap_fragment>', kind === 'glow' ? 'totalEmissiveRadiance = diffuseColor.rgb * uGlow;' : '')
-      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, vHaze);\n#include <tonemapping_fragment>');
+      .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, ${HAZE_GLSL});\n#include <tonemapping_fragment>`);
   };
   mat.customProgramCacheKey = () => 'env-prop-' + kind;
   return mat;
@@ -147,21 +147,31 @@ export class Scenery {
   }
 
   spawn(key, k, tpl) {
-    const geo = bake(tpl), n = k.items.length, { ctx, U } = this;
-    const hz = new Float32Array(n); k.items.forEach((it, i) => { hz[i] = it.haze; });
-    for (const kind of ['solid', 'glow', 'flag']) {
-      const g = geo[kind]; if (!g) continue;
-      g.setAttribute('aHaze', new THREE.InstancedBufferAttribute(hz, 1));
-      const mat = propMaterial(kind, U, { sway: k.spec.sway, bob: (k.spec.bob || 0) / ctx.M, glow: k.spec.glow, color: kind === 'flag' && k.spec.flagColor ? col(k.spec.flagColor) : null });
-      if (kind === 'glow') this.glowMats.push(mat);
-      const mesh = new THREE.InstancedMesh(g, mat, n); mesh.name = `env:prop:${key}:${kind}`;
-      k.items.forEach((it, i) => {
-        _e.set(0, it.rot, 0); _q.setFromEuler(_e); _p.set(it.x, it.y, it.z); _s.setScalar(it.s); mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
-        mesh.setColorAt(i, kind === 'flag' || !it.tint ? _c.setRGB(1, 1, 1) : _c.set(it.tint));
-      });
-      mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-      mesh.castShadow = !ctx.low && kind !== 'glow'; mesh.receiveShadow = kind === 'solid'; mesh.frustumCulled = false;
-      this.root.add(mesh);
+    const geo = bake(tpl), { ctx, U } = this;
+    // two batches: the props on (or right beside) the field cast shadows into the sun's shadow map, which only covers
+    // the field (EnvLayer.fitSun); the dressing out in the land does not (it would only cost shadow-pass triangles).
+    // Both are frustum-culled against their instances' real bounds, so a camera looking away does not draw them.
+    const inField = (it) => it.x > -90 && it.x < W + 90 && it.z > -90 && it.z < H + 90;
+    const near = k.items.filter(inField), far = k.items.filter((it) => !inField(it));
+    for (const [items, shadow] of [[near, true], [far, false]]) {
+      const n = items.length; if (!n) continue;
+      const hz = new Float32Array(n); items.forEach((it, i) => { hz[i] = it.haze; });
+      for (const kind of ['solid', 'glow', 'flag']) {
+        const g0 = geo[kind]; if (!g0) continue;
+        const g = shadow && far.length ? g0.clone() : g0;       // the aHaze attribute differs per batch
+        g.setAttribute('aHaze', new THREE.InstancedBufferAttribute(hz, 1));
+        const mat = propMaterial(kind, U, { sway: k.spec.sway, bob: (k.spec.bob || 0) / ctx.M, glow: k.spec.glow, color: kind === 'flag' && k.spec.flagColor ? col(k.spec.flagColor) : null });
+        if (kind === 'glow') this.glowMats.push(mat);
+        const mesh = new THREE.InstancedMesh(g, mat, n); mesh.name = `env:prop:${key}:${kind}${shadow ? '' : ':far'}`;
+        items.forEach((it, i) => {
+          _e.set(0, it.rot, 0); _q.setFromEuler(_e); _p.set(it.x, it.y, it.z); _s.setScalar(it.s); mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
+          mesh.setColorAt(i, kind === 'flag' || !it.tint ? _c.setRGB(1, 1, 1) : _c.set(it.tint));
+        });
+        mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+        mesh.castShadow = shadow && !ctx.low && kind !== 'glow'; mesh.receiveShadow = kind === 'solid';
+        mesh.computeBoundingSphere(); if (mesh.boundingSphere) mesh.boundingSphere.radius += ctx.M * 0.6;   // sway / bob headroom
+        this.root.add(mesh);
+      }
     }
   }
 

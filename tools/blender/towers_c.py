@@ -214,13 +214,13 @@ def hourglass(parent, h, r, loc=(0, 0, 0), frame='brass'):
 def finish(m, out):
     """Print the visible height and triangle count at each level (measured on real vertices), then export."""
     bpy.context.view_layer.update(); rows = []
-    for lv in range(1, 6):
+    for lv in range(1, 7):
         top = 0.0; tris = 0
         for ob in bpy.context.scene.objects:
             if ob.type != 'MESH': continue
             n = ob; ok = True
             while n:
-                if n.get('lv_min', 1) > lv or n.get('lv_max', 5) < lv: ok = False; break
+                if n.get('lv_min', 1) > lv or n.get('lv_max', 6) < lv: ok = False; break
                 n = n.parent
             if not ok: continue
             top = max(top, max((ob.matrix_world @ v.co).z for v in ob.data.vertices)); tris += sum(len(p.vertices) - 2 for p in ob.data.polygons)

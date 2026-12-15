@@ -49,6 +49,7 @@ export class UpgradeManager {
     if (t.owner === 1) this.cash2 += v; else this.cash += v;
     this.towers = this.towers.filter((x) => x !== t);
     this.traps = this.traps.filter((x) => x.t !== t);
+    this.minions = this.minions.filter((m) => m.t !== t); // its golems go with it (they would keep using a tower that is gone)
     this.dropZones(t);
     this.particles.burst(t.x, t.y, 12, { color: '#ffd700', speed: 100 });
     this.refreshAll(); return true;
@@ -69,6 +70,7 @@ export class UpgradeManager {
     const { recipe: f, partner } = info;
     this.towers = this.towers.filter((x) => x !== t && x !== partner);
     this.traps = this.traps.filter((x) => x.t !== t && x.t !== partner); // their webs and mushrooms go with them, as on a sale
+    this.minions = this.minions.filter((m) => m.t !== t && m.t !== partner);
     this.dropZones(t); this.dropZones(partner);
     const def = { id: 'fusion:' + f.id, name: f.name, emoji: f.emoji, color: f.color, kind: f.stats.kind, paths: [FUSION_PATH], desc: 'A fused tower of immense power.' };
     const nt = this.makeTower(def, (t.x + partner.x) / 2, (t.y + partner.y) / 2);

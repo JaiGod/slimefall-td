@@ -39,7 +39,10 @@ const SUB = {
   // sun temple (systems/temple.js)
   sunfire: (s) => ({ ...s, dmg: s.dmg * s.sunfire, stun: 0, slow: 0, knock: 0 }),
   flare: (s) => ({ ...s, dmg: s.dmg * (s.flareMul || 1), knock: 12 }),
-  sunstrike: (s) => ({ ...s, dmg: s.dmg * s.strikeMul, splash: s.strikeR, pierce: 200, meteor: true }),
+  sunstrike: (s) => ({ ...s, dmg: s.dmg * (s.strikeMul || 3), splash: s.strikeR || 90, pierce: 200, meteor: true }), // (Blood Moon calls strikes below Mk V)
+  // watcher (systems/summons.js): the gaze drains shields like energy; Mk IV+ bursts on impact
+  gaze: (s) => ({ ...s, gaze: true }),
+  gazeburst: (s) => ({ ...s, dmg: s.dmg * (s.gazeBurst || 0), gaze: true, crit: 0 }),
   wrath: (s) => ({ ...s, dmg: s.dmg * (s.ability?.mul || 5), splash: s.ability?.r || 110, pierce: 200, meteor: true, stun: 0.4 }),
 };
 
@@ -57,6 +60,9 @@ export class AttackSystem {
     if (t.recoil > 0) t.recoil -= dt * 4;
     if (t.stun > 0) { t.stun -= dt; if (t.beamTo) { t.beamTo = null; t.lock = t.lock2 = null; } if (t.heat > 0) t.heat = Math.max(0, t.heat - dt / HEAT_COOL); return; }
     const s = t.eff;
+    if (t.paragon > 0) this.updateParagon(t, dt);
+    if (s.kind === 'watcher') { this.updateWatcherSpire(t, dt); return; }
+    if (s.kind === 'sanctum') { this.updateSanctum(t, dt); return; }
     // orbiting blades (Bladewheel, Arcane Orrery path 2)
     if (s.kind === 'orbit' || (s.orbit && s.blades)) this.updateOrbit(t, dt);
     if (s.kind === 'orbit' || s.kind === 'support' || s.kind === 'farm') return;
@@ -611,6 +617,7 @@ export class AttackSystem {
           z.life -= dt; z.tick -= dt;
           if (z.tick <= 0) { z.tick = POOL_TICK; let n = 0; for (const e of this.near(z.x, z.y, z.r, true)) { if (n++ >= 30) break; this.hit(e, z.s.dmg, z.s, z.t); } }
         } else if (z.type === 'sunfire') this.tickSunfire(z, dt);
+        else if (z.type === 'paragonpool') this.tickParagonPool(z, dt);
         else if (z.type === 'staticfield') {
           const t = z.t; z.on = !(t.stun > 0); z.life = z.max; // lives exactly as long as its spire
           z.tick -= dt;
@@ -621,6 +628,7 @@ export class AttackSystem {
         if (z.type === 'blackhole' && !z.big && z.t.holes > 0) z.t.holes--;
         else if (z.type === 'firepool' && z.t.pools > 0) z.t.pools--;
         else if (z.type === 'sunfire' && z.t.fires > 0) z.t.fires--;
+        else if (z.type === 'paragonpool' && z.t.ppools > 0) z.t.ppools--;
         z.dead = true; Z.splice(i, 1);
       }
     }
@@ -630,5 +638,6 @@ export class AttackSystem {
   dropZones(t) {
     for (const z of this.zones) if (z.t === t) z.dead = true;
     t.beamTo = null; t.lock = t.lock2 = null; t.fieldZone = null;
+    if (t.summon || this.summons.some((w) => w.t === t)) this.dropSummons(t);
   }
 }

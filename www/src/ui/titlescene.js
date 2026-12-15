@@ -55,7 +55,7 @@ export function attractGame(gfx = '3d', still = false) {
     if (lite && !LITE.has(id)) continue;
     const t = g.placeTower(id, ...freeSpot(g, x, y)); if (!t) continue;
     tiers.forEach((n, p) => { for (let i = 0; i < n; i++) { g.cash = 1e12; g.upgrade(t, p); } });
-    if (id === 'suntemple') t.radiance = 1;   // shown fed: a full altar is the temple at its most striking (staging only, like the plot armour below)
+    if (id === 'suntemple') { t.offerPts = t.base.offerCap; g.refreshTower(t); }   // shown fed (radiance is derived from offerPts on every refresh; setting t.radiance alone was undone 0.5 s later): a full altar is the temple at its most striking (staging only, like the plot armour below)
   }
   g.wave = WAVES[0] - 1; g.act = { t: 5, i: 0, thin: lite ? 2 : 0 };
   stepAttract(g, 1 / 60);                              // sends the first wave

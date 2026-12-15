@@ -2,9 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <!--
+    Content Security Policy (docs/SECURITY.md §3). The game loads nothing from the network but its own files:
+    • script-src: own modules only. The one inline script (the import map below) is allowed by its SHA-256 hash, so
+      if you edit the import map you MUST update the hash (CI checks it: .github/scripts/check-csp.mjs prints the
+      right value). 'wasm-unsafe-eval' lets the meshopt model decoder compile its WebAssembly; it does not allow eval().
+    • connect-src blob:/data:: GLTFLoader fetches textures embedded in .glb files through blob: URLs.
+    • media-src blob:: the audio engine's generated silence clip. WebRTC (online play) is not governed by CSP;
+      its invite codes are exchanged by hand, so no signalling server needs to be allowed here.
+    • style-src 'unsafe-inline' is for style attributes (dynamic positions/colours); no data ever reaches HTML.
+    • frame-ancestors / report-uri cannot be set from a meta tag (GitHub Pages cannot send headers).
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hj9YLHtXa6XlhEuI0Piw3nIiX7fW9qt8Edtric8vsHM=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data:; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Slimefall TD</title>
-  <meta name="description" content="Slimefall TD — a free, original tower defense game. 36 towers in full 3D, 474 upgrades, heroes, bosses, roguelike Expeditions and more." />
+  <meta name="description" content="Slimefall TD — a free, original tower defense game. 38 towers in full 3D, 482 upgrades, heroes, bosses, roguelike Expeditions and more." />
   <meta name="theme-color" content="#14532d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -16,6 +29,7 @@
   <link rel="stylesheet" href="css/game.css" />
   <link rel="stylesheet" href="css/title.css" />
   <link rel="stylesheet" href="css/explore.css" />
+  <link rel="stylesheet" href="css/net.css" />
 </head>
 <body>
   <div id="loading"><div class="spinner">🟢</div><p>Loading Slimefall…</p></div>

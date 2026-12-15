@@ -84,7 +84,7 @@ export class Avatar {
     this.j = null; this.rest = {}; this.mat = null; this.geos = [];
     this.phase = 0; this.move = 0; this.run = 0; this.t = Math.random() * 10; this.lean = 0;
     this.swing = 0; this.swingV = 0;        // lantern pendulum
-    this.fade = 1;
+    this.airK = 0; this.squash = 0; this.squashV = 0;   // jump / fall pose blend; landing squash spring (+ = squashed)
     ctx.assets.load(KEY).then((tpl) => { if (tpl && !this.disposed) this.build(tpl); });
   }
 
@@ -110,6 +110,8 @@ export class Avatar {
         const mesh = new THREE.Mesh(geo, this.mat); mesh.castShadow = !this.ctx.low; mesh.receiveShadow = !this.ctx.low; mesh.name = 'avatar:' + name; o.add(mesh);
       }
     }
+    // a joint missing from the model (an older export) must not crash the pose code: give it an empty stand-in
+    for (const name of JOINTS) if (!made[name]) { const o = new THREE.Object3D(); o.name = name; (made.hips || this.body).add(o); made[name] = o; this.rest[name] = { p: o.position.clone(), q: o.quaternion.clone() }; }
     this.body.scale.setScalar(this.ctx.M);
     this.j = made;
   }
@@ -168,6 +170,57 @@ export class Avatar {
     this.swingV += (drive - this.swing * 38 - this.swingV * 3.2) * dt; this.swing += this.swingV * dt;
     this.swing = Math.max(-0.7, Math.min(0.7, this.swing));
     j.lantern.rotation.set(0, 0, this.swing - (a * 0.1 * sn2 - 0.04));          // hang plumb: cancel the staff's own rock
+    this.airPose(dt, s);
+  }
+
+  /**
+   * Jump, fall and land. s.air (bool), s.vz (m/s, + up), s.land (impact speed in m/s on the frame of landing).
+   * Rising: knees tucked, the free arm thrown up; falling: legs reach down for the ground, arm out for balance;
+   * landing: a squash (knees and hips give, body compresses) that springs back in ~0.25 s, deeper for harder landings.
+   */
+  airPose(dt, s) {
+    const j = this.j, air = s.air ? 1 : 0;
+    this.airK += (air - this.airK) * Math.min(1, dt * (air ? 14 : 18));
+    if (s.land > 0) this.squashV -= Math.min(9, 1.2 + s.land * 0.55);          // impulse: harder landings squash more
+    // critically damped-ish spring back to rest
+    this.squashV += (-this.squash * 260 - this.squashV * 22) * dt; this.squash += this.squashV * dt;
+    this.squash = Math.max(-0.35, Math.min(0.2, this.squash));
+    const k = this.airK, q = -this.squash;                                     // q > 0: compressed
+    if (k > 0.001) {
+      const up = Math.max(-1, Math.min(1, (s.vz || 0) / 5)), rise = Math.max(0, up), fall = Math.max(0, -up);
+      const tuck = k * (0.35 + 0.55 * rise), reach = k * fall;
+      for (const [th, sh, ft, side] of [['thigh_L', 'shin_L', 'foot_L', 1], ['thigh_R', 'shin_R', 'foot_R', -1]]) {
+        const lead = side > 0 ? 1 : 0.55;                                       // one leg leads: reads as a leap, not a hop
+        j[th].rotation.z = lerp(j[th].rotation.z, (0.55 * lead) * tuck + 0.15 * reach * lead, k);
+        j[sh].rotation.z = lerp(j[sh].rotation.z, -(1.1 * tuck * lead + 0.2 * reach), k);
+        j[ft].rotation.z = lerp(j[ft].rotation.z, 0.3 * tuck - 0.2 * reach, k);
+        j[th].rotation.x = side * 0.06 * reach * k;
+      }
+      j.arm_L.rotation.x = lerp(j.arm_L.rotation.x, 0.3 + 0.5 * fall, k);
+      j.arm_L.rotation.z = lerp(j.arm_L.rotation.z, 1.4 * rise + 0.5 * fall, k);
+      j.fore_L.rotation.z = lerp(j.fore_L.rotation.z, 0.5 * rise + 0.2, k);
+      j.spine.rotation.z = lerp(j.spine.rotation.z, -0.12 * rise + 0.1 * fall, k);
+      j.head.rotation.z = lerp(j.head.rotation.z, 0.1 * rise - 0.12 * fall, k);
+      j.coattails.rotation.z = lerp(j.coattails.rotation.z, -0.25 - 0.5 * fall, k);
+    }
+    if (Math.abs(q) > 0.002) {
+      // landing: hips sink and the knees fold; the figure compresses a touch (squash) and widens (stretch keeps volume)
+      const hp = this.rest.hips.p, c = Math.max(0, q);
+      j.hips.position.y -= c * 0.32;
+      for (const n of ['thigh_L', 'thigh_R']) j[n].rotation.z += c * 1.1;
+      for (const n of ['shin_L', 'shin_R']) j[n].rotation.z -= c * 2.0;
+      for (const n of ['foot_L', 'foot_R']) j[n].rotation.z += c * 0.9;
+      j.spine.rotation.z -= c * 0.4;
+      void hp;
+    }
+    this.body.scale.set(this.ctx.M * (1 + q * 0.12), this.ctx.M * (1 - q * 0.18), this.ctx.M * (1 + q * 0.12));
+  }
+
+  /** Put the contact shadow on the floor under the walker (it shrinks and fades as the walker rises above it). */
+  ground(floorY) {
+    const M = this.ctx.M, dh = Math.max(0, this.root.position.y - floorY) / M, k = Math.max(0.25, 1 - dh / 3);
+    this.shadow.position.y = floorY - this.root.position.y + 0.4;
+    this.shadow.scale.setScalar(0.95 * M * (0.55 + 0.45 * k)); this.shadow.material.opacity = k;
   }
 
   /** Place the figure: world x/z, ground height, heading (radians, logical atan2(dy, dx)). */

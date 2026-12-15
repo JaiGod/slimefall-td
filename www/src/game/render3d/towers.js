@@ -26,6 +26,8 @@ import { TOWER_R } from '../../config.js';
 import { TOWER_MAP } from '../../data/towers.js';
 import { HERO_MAP } from '../../data/heroes.js';
 import { THEMES } from '../../data/maps.js';
+import { SummonViews } from './towers/summons.js';
+import { paragonPlate } from '../render2d/towers.js';
 
 const AIMS = new Set(['proj', 'beam', 'mortar', 'siegebeam']);
 const TAU = Math.PI * 2;
@@ -36,12 +38,15 @@ const EM_SCALE = 4, GLOW_SCALE = 4;      // ranges of the emission / glow tags p
 export function modelKey(defId) {
   if (defId.startsWith('hero:')) return `heroes/${defId.slice(5)}.glb`;
   if (defId.startsWith('fusion:')) return `fusions/${defId.slice(7)}.glb`;
+  if (defId.startsWith('summon:')) return `summons/${defId.slice(7)}.glb`;
   return `towers/${defId}.glb`;
 }
 
 // ───────────────────────── compiled models ─────────────────────────
 /** Darkness of the current map (0 day … 1 night), shared by every tower material: dark maps get a rim light so dark towers keep a silhouette. */
 const RIM = { value: 0 };
+/** Shared clock for the Paragon shimmer (seconds, sim-scaled). */
+const PTIME = { value: 0 };
 /** 1 in Walk mode: tower fragments very close to the camera are screen-door faded, and level badges keep a screen-constant size. */
 export const EYE = { value: 0 };
 
@@ -53,12 +58,12 @@ export const EYE = { value: 0 };
  */
 function towerMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide });
-  m.userData.uFx = { value: new THREE.Vector2(0, 1) }; m.userData.uDis = { value: 0 };
+  m.userData.uFx = { value: new THREE.Vector2(0, 1) }; m.userData.uDis = { value: 0 }; m.userData.uPar = { value: new THREE.Vector2(0, 2.4) };
   m.onBeforeCompile = function (sh) {
-    sh.uniforms.uFx = this.userData.uFx; sh.uniforms.uRim = RIM; sh.uniforms.uDis = this.userData.uDis; sh.uniforms.uEye = EYE;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPbr; varying vec4 vPbr;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPbr; uniform vec2 uFx; uniform float uRim, uDis, uEye;')
+    sh.uniforms.uFx = this.userData.uFx; sh.uniforms.uRim = RIM; sh.uniforms.uDis = this.userData.uDis; sh.uniforms.uEye = EYE; sh.uniforms.uPar = this.userData.uPar; sh.uniforms.uTime = PTIME;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPbr; varying vec4 vPbr; varying float vObjY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr; vObjY = position.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPbr; varying float vObjY; uniform vec2 uFx, uPar; uniform float uRim, uDis, uEye, uTime;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vPbr.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vPbr.y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -79,6 +84,11 @@ function towerMaterial() {
         float sfRim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);          // cool edge light: separates dark towers from dark ground
         outgoingLight += (diffuseColor.rgb * 0.6 + vec3(0.05, 0.06, 0.09)) * sfRim * uRim * 2.2;
         outgoingLight += diffuseColor.rgb * (0.16 + 0.22 * saturate(normal.y * 0.5 + 0.5)) * uRim;   // night maps: a soft key-side fill, so basalt and iron keep their colour against dark ground
+        if (uPar.x > 0.0) {                                                                     // Paragon apotheosis: a gilded edge light and a band of light climbing the model
+          float pf = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
+          float band = 1.0 - smoothstep(0.0, 0.16, abs(vObjY - mod(uTime * 0.9, uPar.y + 1.2) + 0.4));
+          outgoingLight += vec3(1.0, 0.72, 0.28) * (pf * 0.35 + band * 0.3) * uPar.x;
+        }
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'sf-tower';
@@ -97,13 +107,15 @@ class CompiledModel {
       const u = o.userData || {};
       if (u.lv_min != null) lo = Math.max(lo, u.lv_min); if (u.lv_max != null) hi = Math.min(hi, u.lv_max);
       if (u.glow) glow = u.glow;
-      const moves = o === template || o.name === 'turret' || !!(u.spin || u.bob || u.recoil || u.pulse);
+      const moves = o === template || o.name === 'turret' || o.name.startsWith('rig_') || !!(u.spin || u.bob || u.recoil || u.pulse);   // rig_*: driven by layer code (the Watcher's eye)
       const i = this.nodes.length, n = { o, parent, bone: -1, keep: moves || o.name.startsWith('muzzle') }; this.nodes.push(n);
       if (moves) { n.bone = bone = this.bones.length; this.bones.push(i); }
       if (o.isMesh && o.geometry?.attributes?.position) this.meshes.push({ o, bone, lo, hi, glow, rel: new THREE.Matrix4().multiplyMatrices(rootInv, o.matrixWorld) });
       for (const c of o.children) walk(c, i, bone, lo, hi, glow);
     };
-    walk(template, -1, 0, 1, 5, 0);
+    walk(template, -1, 0, 1, 6, 0);              // levels 1–5, 6 = the Paragon form
+    // a model without Paragon parts of its own shows its level-5 form at level 6 (the renderer adds the apotheosis)
+    this.has6 = this.meshes.some((m) => m.lo >= 6);
     for (let i = this.nodes.length - 1; i > 0; i--) if (this.nodes[i].keep) this.nodes[this.nodes[i].parent].keep = true;   // a kept node needs its whole chain of parents
     this.inverses = this.bones.map((i) => new THREE.Matrix4().multiplyMatrices(rootInv, this.nodes[i].o.matrixWorld).invert());
   }
@@ -121,6 +133,7 @@ class CompiledModel {
 
   /** Merged geometry of everything visible at `level` (cached; identical levels share one). Call release() when done with it. */
   acquire(level) {
+    if (level > 5 && !this.has6) level = 5;
     let sig = ''; for (let i = 0; i < this.meshes.length; i++) { const m = this.meshes[i]; if (level >= m.lo && level <= m.hi) sig += i + ','; }
     let g = this.geos.get(sig);
     if (!g) { g = this.build(level); g.userData.sig = sig; g.userData.refs = 0; this.geos.set(sig, g); }
@@ -129,6 +142,7 @@ class CompiledModel {
   release(g) { if (g && --g.userData.refs <= 0) { this.geos.delete(g.userData.sig); g.dispose(); } }
 
   build(level) {
+    if (level > 5 && !this.has6) level = 5;
     const list = this.meshes.filter((m) => level >= m.lo && level <= m.hi);
     let nv = 0, ni = 0; for (const m of list) { const g = m.o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), colr = new Uint16Array(nv * 4), pbr = new Uint8Array(nv * 4), si = new Uint8Array(nv * 4), sw = new Uint8Array(nv * 4);
@@ -178,9 +192,12 @@ function iconTexture(emoji) {
   return t;
 }
 
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
-const LEVEL_COLORS = ['', '#9ca3af', '#6ee7a0', '#5cc8ff', '#c9a0ff', '#ffc940'];
-const CELL_W = 96, CELL_H = 64, COLS = 8, ROWS = 8;      // badge atlas: 64 cells, plenty for level × stars combinations and hero levels
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+const LEVEL_COLORS = ['', '#9ca3af', '#6ee7a0', '#5cc8ff', '#c9a0ff', '#ffc940', '#fff1b8'];
+export const PARAGON_GOLD = '#ffd35a';
+/** Badge text of a tower: hero level, Paragon degree ("◆47"), or the roman rank II–V (rank I has no plate). */
+export function badgeLabel(t) { return t.hero ? String(t.level) : t.paragon > 0 ? '◆' + Math.round(t.paragon) : (t.vis || 1) > 1 ? ROMAN[Math.min(5, t.vis)] : ''; }
+const CELL_W = 96, CELL_H = 64, COLS = 8, ROWS = 16;     // badge atlas: 128 cells — level × stars combinations, hero levels and Paragon degrees
 const BADGE_W = 30, BADGE_H = 20;                         // world units of one cell
 
 /**
@@ -216,7 +233,8 @@ class Badges {
       i = this.cells.size; this.cells.set(key, i);
       const g = this.g, x = (i % COLS) * CELL_W, y = Math.floor(i / COLS) * CELL_H, cx = x + CELL_W / 2;
       g.save(); g.beginPath(); g.rect(x, y, CELL_W, CELL_H); g.clip(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-      if (label) {
+      if (label && color === PARAGON_GOLD) paragonPlate(g, label, cx, y + CELL_H - 3, CELL_W - 6);
+      else if (label) {
         g.font = '900 30px system-ui, "Segoe UI", Roboto, sans-serif';
         const w = Math.max(40, Math.min(CELL_W - 8, g.measureText(label).width + 24)), h = 34, top = y + CELL_H - h - 3;
         g.fillStyle = 'rgba(10,13,24,.9)'; g.strokeStyle = color; g.lineWidth = 4;
@@ -374,6 +392,11 @@ export class TowerLayer {
       return out.set(t.x, 34, t.y);
     };
     this.views = new Map(); this.dying = []; this.root = new THREE.Group(); ctx.scene.add(this.root);
+    this.summons = new SummonViews(ctx, this.root);
+    /** World position of the eye of the summon nearest logical (x, y) (gaze beams leave from it), or null. */
+    ctx.gazeFrom = (x, y, out) => this.summons.gazeFrom(x, y, out);
+    /** Height (world units) of a tower's drawn model, for effects that sit on top of it (Paragon halo, ley lines). */
+    ctx.towerTop = (t) => { const v = this.views.get(t.id); return v ? v.top * ctx.M * v.group.scale.x : 50; };
     this.badges = new Badges(ctx);
     this.range = markerMesh(0.1, 0); this.selRing = markerMesh(0, 10); this.selRing.material.uniforms.uLine.value = 3.2; this.root.add(this.range, this.selRing);
     // Sun Temple offering: the altar's reach (dashed gold) and a ring on every tower that may be offered — gold when
@@ -393,6 +416,7 @@ export class TowerLayer {
 
   update(dt, ui) {
     const { game: g, time } = this.ctx, seen = this.seen || (this.seen = new Set()); seen.clear();
+    PTIME.value = time;
     EYE.value = this.ctx.view === 'explore' ? 1 : 0;
     this.badges.begin();
     for (const t of g.towers) {
@@ -405,12 +429,18 @@ export class TowerLayer {
       }
       v.setLevel(t.vis || 1);
       const s = t.eff;
-      v.animate(dt, time + t.id, { angle: t.angle, recoil: t.recoil, aims: (AIMS.has(s.kind) && !s.radial) || (s.kind === 'aoe' && s.cone), heat: t.heat, frenzy: t.frenzyT, stun: t.stun });
+      const A = ANIM; A.angle = t.angle; A.recoil = t.recoil; A.aims = (AIMS.has(s.kind) && !s.radial) || (s.kind === 'aoe' && s.cone); A.heat = t.heat; A.frenzy = t.frenzyT; A.stun = t.stun;
+      v.animate(dt, time + t.id, A);
       if (v.big) v.group.scale.multiplyScalar(v.big);
-      // rank plate above the model's real top (heroes show their level; roster towers II–V; level I needs no plate)
-      const label = t.hero ? String(t.level) : (t.vis || 1) > 1 ? ROMAN[t.vis] : '';
+      // Paragon: a little larger, gilded edge light and a climbing band of light (strength grows with the degree)
+      const par = t.paragon > 0 ? 0.55 + 0.45 * Math.min(1, t.paragon / 100) : 0;
+      if (par) v.group.scale.multiplyScalar(1.12);
+      if (v.mat) v.mat.userData.uPar.value.set(par, v.top);
+      // rank plate above the model's real top (heroes show their level; roster towers II–V; Paragons their degree; level I needs no plate)
       if (v.badgeKey === '') { v.badgeKey = 'on'; v.badge.visible = true; }        // (the cinematic camera in index.js hides plates through these two fields)
-      if (v.badge.visible && (label || t.stars)) this.badges.push(t.x, v.top * this.ctx.M * v.group.scale.x + 8, t.y, this.badges.cell(label, Math.min(3, t.stars || 0), t.hero ? '#80deea' : LEVEL_COLORS[t.vis || 1]));
+      const bk = (t.hero ? 1000 + t.level : t.paragon > 0 ? 2000 + Math.round(t.paragon) : t.vis || 1) * 4 + Math.min(3, t.stars || 0);   // badge look, as a number: no strings per frame
+      if (bk !== v.bkey) { v.bkey = bk; const label = badgeLabel(t); v.bcell = label || t.stars ? this.badges.cell(label, Math.min(3, t.stars || 0), t.hero ? '#80deea' : par ? PARAGON_GOLD : LEVEL_COLORS[Math.min(5, t.vis || 1)]) : -1; }
+      if (v.badge.visible && v.bcell >= 0) this.badges.push(t.x, v.top * this.ctx.M * v.group.scale.x + 8, t.y, v.bcell);
       if (t.frenzyT > 0) this.frenzyRing(v, time); else if (v.frenzy) v.frenzy.visible = false;
     }
     // towers offered to the Sun God Temple are not dropped at once: they burn away into gold light over ~1.3 s
@@ -429,6 +459,7 @@ export class TowerLayer {
       if (u >= 1) { v.dispose(); this.dying.splice(i, 1); }
     }
     this.badges.end();
+    this.summons.update(dt, g);
 
     // selection + range
     this.range.visible = this.selRing.visible = false;
@@ -439,7 +470,16 @@ export class TowerLayer {
     }
     // Sun Temple offering selection
     this.altarRing.visible = false; let oi = 0;
-    const off = ui?.offering;
+    const off = ui?.offering, asc = ui?.ascension;
+    if (asc?.tower) {               // Paragon ascension: gold rings on every tower that may be sacrificed, fire-red on the chosen (anywhere on the map: no reach ring)
+      for (const c of asc.candidates || []) {
+        let m = this.offerRings[oi];
+        if (!m) { m = markerMesh(0, 0); m.material.uniforms.uLine.value = 3; this.offerRings.push(m); this.root.add(m); }
+        const chosen = asc.chosen?.includes(c), r = TOWER_R * (chosen ? 1.5 + 0.12 * Math.sin(time * 7) : 1.45);
+        m.visible = true; m.position.set(c.x, 1.3, c.y); m.scale.set(r, 1, r); m.material.uniforms.uR.value = r;
+        m.material.uniforms.uColor.value.set(chosen ? 0xff3d2e : 0xffd166); oi++;
+      }
+    }
     if (off?.temple) {
       const a = this.altarRing; a.visible = true; a.position.set(off.temple.x, 1.1, off.temple.y); a.scale.set(off.r, 1, off.r); a.material.uniforms.uR.value = off.r; a.rotation.y = -time * 0.25;
       for (const c of off.candidates || []) {
@@ -476,15 +516,17 @@ export class TowerLayer {
   stats() {
     let calls = 0, tris = 0;
     for (const v of this.views.values()) { if (v.mesh) { calls++; tris += v.tris || 0; } else calls += 3; if (v.frenzy?.visible) calls++; }
+    const sm = this.summons.stats(); calls += sm.calls; tris += sm.tris;
     if (this.badges.mesh.visible) calls++; if (this.range.visible) calls++; if (this.selRing.visible) calls++;
     return { calls, tris: Math.round(tris), towers: this.views.size };
   }
 
   dispose() {
     for (const v of this.views.values()) v.dispose(); this.views.clear(); this.ghost?.dispose();
-    for (const d of this.dying) d.v.dispose(); this.dying.length = 0;
+    for (const d of this.dying) d.v.dispose(); this.dying.length = 0; this.summons.dispose();
     this.badges.dispose(); for (const m of [this.range, this.selRing, this.altarRing, ...this.offerRings]) { m.material.dispose(); }
     this.ctx.scene.remove(this.root);
   }
 }
+const ANIM = { angle: 0, recoil: 0, aims: false, heat: 0, frenzy: 0, stun: 0 };     // reused every frame for every tower (no allocation)
 const FRENZY_GEO = new THREE.TorusGeometry(TOWER_R * 1.25, 1.4, 6, 40).rotateX(Math.PI / 2), FRENZY_MAT = new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0.85 });

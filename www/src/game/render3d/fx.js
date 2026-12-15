@@ -32,7 +32,9 @@ const V = new THREE.Vector3();
 const WHITE = col('#ffffff'), STEEL = col('#cfd8dc'), IRON = col('#3a3d44'), AMBER = col('#ffb300'), BUBBLE = col('#bfe9ff'), RAILC = col('#8fe6ff'),
   FIRE = col('#ff6a1f'), FIREHOT = col('#ffbe5c'), ARCANE = col('#b388ff'), VOIDC = col('#b14dff'), EMBER = col('#ff8a3d'), WARN = col('#ff7a2a'),
   WATER = col('#dff4ff'), GOLD = col('#ffe066'), PINK = col('#ff6fb5'), STATICC = col('#7fd4ff'), DARK = col('#000000'), SILK = col('#ffffff'),
-  SUN = col('#ffc94a'), SUNFIRE = col('#ff8a1f'), SUNHOT = col('#fff1c2');
+  SUN = col('#ffc94a'), SUNFIRE = col('#ff8a1f'), SUNHOT = col('#fff1c2'),
+  GAZE = col('#3dffd2'), GAZEHOT = col('#e6fff8'), GAZEV = col('#1fb89a'), CRIMSON = col('#ff2a3d'), BLOOD = col('#c8102e'), PGOLD = col('#ffd35a'), PWHITE = col('#fff6dc');
+const V2 = new THREE.Vector3();
 const GROUND_H = 13;            // height at which attacks meet ground slimes (their centres sit at about their radius)
 
 /** Up to `n` pooled point lights. They stay in the scene at intensity 0 so the light count (and every lit shader) never changes. */
@@ -163,6 +165,7 @@ export class FxLayer {
     this.drawTowers(g, dt, time);
     this.drawProjectiles(g, dt, time);
     this.drawShells(g, dt, time);
+    this.drawSummons(g, dt, time);
     this.drawBeams(g, time);
     this.drawMeteors(dt, time);
     this.drawArcs(dt);
@@ -226,6 +229,10 @@ export class FxLayer {
       }
       // Sun God Temple's Radiance (offerings absorbed, 0..1): a standing corona round the disc, a gold halo on the ground, motes rising off the altar
       if (t.radiance > 0) this.radiance(t, dt, time);
+      if (t.crimson > 0 || t.bloodT > 0) this.crimson(t, time);
+      if (t.links && t.links.length) this.leyLines(t, time);
+      if (t.paragon > 0) this.paragonAura(t, dt, time);
+      if (e.kind === 'watcher' && t.summon) this.tether(t, t.summon, time);
       // sustained beams (Inferno Forge): t.beamTo = [{ x, y }, …] while firing
       const bt = t.beamTo;
       if (bt && bt.length) for (let b = 0; b < bt.length; b++) { const p = bt[b]; if (p && p.x === p.x) this.sustained(t, p, b, dt, time); }
@@ -249,6 +256,80 @@ export class FxLayer {
       s.sparkT -= 1; const f = this.ps.begin(SHAPE.GLOW, true); this.ps.ramp(SUNHOT, 2.2, SUN, 1);
       f.x = t.x + rnds(10); f.y = 24; f.z = t.y + 6 + rnds(4); f.vx = rnds(6); f.vz = rnds(6); f.vy = rr(30, 60); f.drag = 0.4; f.life = rr(0.8, 1.4); f.s0 = rr(2, 3.5); f.s1 = 0.6; f.fadeIn = 0.2; this.ps.put();
     }
+  }
+
+  /** Crimson Sanctum's bond on a Sun God Temple: a red corona round the disc (blood-red and larger during Blood Moon). */
+  crimson(t, time) {
+    const m = this.muzzle(t, V), k = clamp(t.crimson || 0, 0, 1), blood = t.bloodT > 0 ? 1 : 0, br = 0.85 + 0.15 * Math.sin(time * 3.1 + t.id);
+    this.sprites.push(m.x, m.y, m.z, (30 + 22 * k + 30 * blood) * br, blood ? BLOOD : CRIMSON, 1.5 + blood, 0.25 + 0.3 * k + 0.35 * blood, SHAPE.GLOW);
+    if (blood) this.sprites.push(m.x, m.y, m.z, 48 * br, CRIMSON, 2, 0.6, SHAPE.RING, -time * 0.6, 1);
+  }
+
+  /** Crimson Sanctum → each empowered temple (t.links): a red-gold ley line arching between their crowns, pulses running along it. */
+  leyLines(t, time) {
+    const L = this.lines, S = this.sprites, h0 = Math.min(90, (this.ctx.towerTop?.(t) ?? 60) * 0.8);
+    for (let i = 0; i < t.links.length; i++) {
+      const tp = this.towerById(t.links[i]); if (!tp) continue;
+      const h1 = Math.min(90, (this.ctx.towerTop?.(tp) ?? 60) * 0.6), dx = tp.x - t.x, dz = tp.y - t.y, len = Math.hypot(dx, dz); if (len < 4) continue;
+      const lift = Math.min(70, 18 + len * 0.15), n = 8, ph = t.id * 0.7 + i;
+      let lx = t.x, ly = h0, lz = t.y;
+      for (let k = 1; k <= n; k++) {
+        const u = k / n, x = t.x + dx * u, z = t.y + dz * u, y = h0 + (h1 - h0) * u + 4 * lift * u * (1 - u) + Math.sin(time * 2.2 + u * 9 + ph) * 1.2;
+        L.seg(lx, ly, lz, x, y, z, 15, BLOOD, 1.0, 0.8, 1, 1, 0.0, LINE.ENERGY);
+        L.seg(lx, ly, lz, x, y, z, 4, PGOLD, 1.3, 0.9, 1, 1, 0.5, LINE.ENERGY);
+        lx = x; ly = y; lz = z;
+      }
+      for (let p = 0; p < 2; p++) {                    // two pulses of power travelling sanctum → temple
+        const u = (time * 0.45 + p * 0.5 + ph * 0.13) % 1, x = t.x + dx * u, z = t.y + dz * u, y = h0 + (h1 - h0) * u + 4 * lift * u * (1 - u);
+        S.push(x, y, z, 14, PGOLD, 2.2, Math.sin(u * Math.PI), SHAPE.FLARE);
+      }
+      this.decals.push(DECAL.RUNE, tp.x, tp.y, 30, CRIMSON, 1.2, 0.35, -time * 0.2, 1, tp.id);
+    }
+  }
+
+  /** Every Paragon: a gold rune circle turning under it (wider with the degree), a halo over its crown, motes of light rising. */
+  paragonAura(t, dt, time) {
+    const d = clamp(t.paragon / 100, 0, 1), top = (this.ctx.towerTop?.(t) ?? 60), S = this.sprites, D = this.decals, br = 0.85 + 0.15 * Math.sin(time * 2 + t.id);
+    D.push(DECAL.RUNE, t.x, t.y, 28 + 16 * d, PGOLD, 0.9, (0.3 + 0.3 * d) * br, time * 0.25, 1, t.id);
+    D.push(DECAL.GLOW, t.x, t.y, 30 + 16 * d, PGOLD, 0.7, 0.15 + 0.12 * d);
+    S.push(t.x, top + 3, t.y, 24 + 8 * d, PGOLD, 1.0 + 0.4 * d, 0.55, SHAPE.RING, time * 0.5, 0.34);
+    const s = this.tstate.get(t) || this.muzzle(t); s.pmT = (s.pmT || 0) + dt * (2.5 + 6 * d) * (this.ctx.low ? 0.5 : 1);
+    while (s.pmT >= 1) {
+      s.pmT -= 1; const f = this.ps.begin(SHAPE.STAR, true); this.ps.ramp(PWHITE, 2.4, PGOLD, 1.2);
+      const a = rnd() * TAU, r = rr(8, 20); f.x = t.x + Math.cos(a) * r; f.y = rr(4, top * 0.7); f.z = t.y + Math.sin(a) * r; f.vy = rr(18, 40); f.vx = rnds(4); f.vz = rnds(4);
+      f.life = rr(0.8, 1.3); f.s0 = rr(4, 7); f.s1 = 1; f.fadeIn = 0.2; this.ps.put();
+    }
+  }
+
+  /** The Watcher's aura: a cold corona behind the eye that swells with the charge; at the top of the charge light is drawn into the pupil. */
+  drawSummons(g, dt, time) {
+    const SM = g.summons; if (!SM || !SM.length) return;
+    for (let i = 0; i < SM.length; i++) {
+      const sm = SM[i]; if (!sm || sm.kind !== 'watcher') continue;
+      const e = this.ctx.gazeFrom?.(sm.x, sm.y, V); if (!e) continue;
+      const ch = clamp(sm.charge || 0, 0, 1), k = clamp(Math.min((sm.max || 8) - (sm.life ?? 8), sm.life ?? 8) / 0.6, 0, 1), r = sm.r || 28;
+      this.sprites.push(e.x, e.y - r * 0.3, e.z - r * 0.6, r * (2.8 + 0.8 * ch), GAZE, 0.6 + 0.6 * ch, (0.14 + 0.26 * ch) * k, SHAPE.GLOW);     // corona, set behind the eye
+      if (ch > 0.55) this.sprites.push(e.x, e.y, e.z, r * (0.3 + 0.5 * ch), GAZEHOT, 1.2 + ch, (ch - 0.55) * 2 * k, SHAPE.FLARE);   // the pupil kindles just before it fires
+      this.decals.push(DECAL.GLOW, sm.x, sm.y, r * 2.2, GAZE, 0.8, 0.25 * k);                 // its light on the road below
+      if (ch > 0.6 && dt > 0) {
+        let st = this.tstate.get(sm); if (!st) { st = { pt: 0 }; this.tstate.set(sm, st); }
+        st.pt += dt * 40 * (ch - 0.6) * (this.ctx.low ? 0.5 : 1);
+        while (st.pt >= 1) {
+          st.pt -= 1; const f = this.ps.begin(SHAPE.SPARK, true); this.ps.ramp(GAZE, 1.8, GAZEHOT, 2.4);
+          const a = rnd() * TAU, b = rnds(1.2), d = r * rr(1.4, 2.2), T = 0.28;
+          f.x = e.x + Math.cos(a) * Math.cos(b) * d; f.y = e.y + Math.sin(b) * d; f.z = e.z + Math.sin(a) * Math.cos(b) * d;
+          f.vx = (e.x - f.x) / T; f.vy = (e.y - f.y) / T; f.vz = (e.z - f.z) / T; f.life = T; f.s0 = 3; f.s1 = 1; f.stretch = 0.02; this.ps.put();
+        }
+      }
+    }
+  }
+
+  /** Watcher Spire → its Watcher: a thin thread of gaze-light from the lens to the eye while it is out. */
+  tether(t, sm, time) {
+    const m = this.muzzle(t, V), e = this.ctx.gazeFrom?.(sm.x, sm.y, V2); if (!e) return;
+    const a = 0.25 + 0.15 * Math.sin(time * 5 + t.id);
+    this.lines.seg(m.x, m.y, m.z, e.x, e.y - 10, e.z, 5, GAZE, 1.4, a, 1, 0.3, 0.3, LINE.ENERGY);
+    this.sprites.push(m.x, m.y, m.z, 18, GAZE, 2, 0.7, SHAPE.FLARE);
   }
 
   /** Continuous flame lance from a tower to (p.x, p.y); grows with t.heat. */
@@ -423,7 +504,9 @@ export class FxLayer {
           }
         } else if (!st.sky) for (let j = 0; j < T.length; j++) if (T[j].x === pts[0] && T[j].y === pts[1]) { src = T[j]; break; }
         if (src) { this.muzzleToward(src, pts[2], pts[3], V); st.ax = V.x; st.ay = V.y; st.az = V.z; }
-        if (st.sky && b.kind === 'rail') st.kind = 5; else if (b.kind === 'solar') st.kind = 7;
+        if (b.kind === 'gaze') { st.kind = 8; const e = this.ctx.gazeFrom?.(pts[0], pts[1], V); if (e) { st.ax = e.x; st.ay = e.y; st.az = e.z; } else { st.ay = b.alt || 70; } st.sky = false; }
+        else if (b.kind === 'paragon') st.kind = 9;
+        else if (st.sky && b.kind === 'rail') st.kind = 5; else if (b.kind === 'solar') st.kind = 7;
         else if (!st.kind) st.kind = b.kind === 'rail' ? 1 : b.kind === 'flame' ? 2 : b.kind === 'void' ? 3 : b.zig || b.kind === 'arc' ? 6 : 0;
         this.bstate.set(b, st);
         EVENTS._beamStart(this, b, st);
@@ -443,12 +526,26 @@ export class FxLayer {
             L.seg(ax, ay, az, bx, by, bz, w * 5.5, SUNFIRE, 1.4, a * 0.75, 1, 1, 0.22, LINE.FLAME, st.sd);
             L.seg(ax, ay, az, bx, by, bz, w * 2.2, SUN, 2.3, a, 1, 1, 0.5);
             this.decals.push(DECAL.GLOW, bx, bz, w * 9, SUN, 1.3, a * 0.7); break;
+          case 8: {                                                                                                             // the Watcher's gaze: deep-teal sheath, aquamarine core, white-hot heart
+            const fl = 0.85 + 0.15 * Math.sin(time * 47 + st.sd);
+            L.seg(ax, ay, az, bx, by, bz, w * 3.2 * fl, GAZEV, 0.9, a * 0.55, 0.7, 1, 0.0, LINE.ENERGY);
+            L.seg(ax, ay, az, bx, by, bz, w * 1.5, GAZE, 1.4, a, 1, 1, 0.35, LINE.ENERGY);
+            L.seg(ax, ay, az, bx, by, bz, w * 0.45, GAZEHOT, 1.6, a, 1, 1, 0.6, LINE.ENERGY);
+            S.push(bx, by, bz, w * 5 * fl, GAZE, 1.6, a, SHAPE.FLASH, time * 7, 1, true, Math.floor(time * 24));
+            this.decals.push(DECAL.GLOW, bx, bz, w * 5, GAZE, 1.0, a * 0.7);
+            this.decals.push(DECAL.RING, bx, bz, w * 4 * (1.2 - a * 0.4), GAZEHOT, 1.6, a * 0.7, 0, 1, 0, 0.08);
+            break;
+          }
+          case 9:                                                                                                               // Paragon lance: white-gold
+            L.seg(ax, ay, az, bx, by, bz, w * 4.5, PGOLD, 1.4, a * 0.7, 1, 1, 0.2);
+            L.seg(ax, ay, az, bx, by, bz, w * 1.6, PWHITE, 2.4, a, 1, 1, 0.6);
+            this.decals.push(DECAL.GLOW, bx, bz, w * 6, PGOLD, 1.3, a * 0.7); break;
           default: L.seg(ax, ay, az, bx, by, bz, w * 3.4, c, 1.4, a, 1, 1, 0.3);                                               // laser
         }
-        if (st.kind !== 5 && st.kind !== 4) S.push(bx, by, bz, w * (st.kind === 6 ? 5 : st.kind === 7 ? 7 : 4.2), st.kind === 7 ? SUN : c, 2.2, a * 0.9, SHAPE.FLARE);    // hot spot where it lands
+        if (st.kind !== 5 && st.kind !== 4 && st.kind !== 8) S.push(bx, by, bz, w * (st.kind === 6 ? 5 : st.kind === 7 ? 7 : 4.2), st.kind === 7 ? SUN : st.kind === 9 ? PGOLD : c, 2.2, a * 0.9, SHAPE.FLARE);    // hot spot where it lands
         ax = bx; ay = by; az = bz;
       }
-      if (st.kind !== 5 && st.kind !== 4) S.push(st.ax, st.ay, st.az, w * (st.kind === 7 ? 6 : 4), st.kind === 7 ? SUN : c, 2, a * 0.8, SHAPE.FLARE);   // and where it leaves
+      if (st.kind !== 5 && st.kind !== 4) S.push(st.ax, st.ay, st.az, w * (st.kind === 7 ? 6 : st.kind === 8 ? 5 : 4), st.kind === 7 ? SUN : st.kind === 8 ? GAZEHOT : st.kind === 9 ? PWHITE : c, 2, a * 0.8, SHAPE.FLARE);   // and where it leaves
     }
   }
 
@@ -554,6 +651,18 @@ export class FxLayer {
             st.pt -= 1; const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.9, flame = rnd() < 0.55, f = ps.begin(flame ? SHAPE.PUFF : SHAPE.GLOW, true); ps.ramp(SUNHOT, 2.4, SUNFIRE, 0.5);
             f.x = z.x + Math.cos(a) * d; f.y = 2; f.z = z.y + Math.sin(a) * d; f.vx = rnds(10); f.vz = rnds(10); f.vy = flame ? rr(24, 50) : rr(40, 90); f.drag = 0.6;
             f.life = flame ? rr(0.3, 0.55) : rr(0.7, 1.2); f.s0 = flame ? rr(7, 12) : rr(2, 3.4); f.s1 = flame ? 2 : 0.6; f.alpha = flame ? 0.75 : 1; ps.put();
+          }
+          break;
+        }
+        case 'paragonpool': {   // a Paragon's signature pool: molten light in the tower's colour, ringed in gold
+          const c = z.color ? col(z.color) : PGOLD;
+          D.push(DECAL.LAVA, z.x, z.y, r * (0.55 + 0.4 * inK), c, 1.35, 0.8 * vis, 0, 0, st.sd);
+          D.push(DECAL.RUNE, z.x, z.y, r, PGOLD, 1.4, 0.6 * vis, time * 0.3, 1, st.sd);
+          D.push(DECAL.GLOW, z.x, z.y, r * 1.25, c, 1.1, 0.3 * vis);
+          st.pt += dt * (4 + r * 0.08) * vis * (this.ctx.low ? 0.5 : 1);
+          while (st.pt >= 1) {
+            st.pt -= 1; const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.85, f = ps.begin(SHAPE.GLOW, true); ps.ramp(PWHITE, 2.2, c, 0.8);
+            f.x = z.x + Math.cos(a) * d; f.y = 2; f.z = z.y + Math.sin(a) * d; f.vy = rr(20, 50); f.life = rr(0.5, 0.9); f.s0 = rr(3, 5); f.s1 = 1; ps.put();
           }
           break;
         }

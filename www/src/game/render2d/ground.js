@@ -18,6 +18,15 @@ import { hash2 } from '../render3d/env/util.js';
 import { SPRITES, drawFrame } from './sprites.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+/** composeStatic re-runs every few hundred ms while prop sprites stream in; its full-field scratch canvases (several MB
+ *  each at 2× on a phone) are reused instead of re-allocated each time. */
+const scratch = {};
+function reuse(name, w, h) {
+  let c = scratch[name];
+  if (!c || c.width !== w || c.height !== h) c = scratch[name] = canvas(w, h);
+  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
+  return c;
+}
 
 /** Set pieces as 3D stands them (env/props.js layoutSetPieces): portal arch facing the camera side, gatehouse across the road. */
 export function setPieces(game, env) {
@@ -61,7 +70,7 @@ export function paintGroundLayer(game, S) {
  */
 export function composeStatic(game, ground) {
   const env = envOf(game.map.theme), S = ground.S, { pieces } = setPieces(game, env);
-  const c = canvas(ground.width, ground.height), g = c.getContext('2d');
+  const c = canvas(ground.width, ground.height), g = c.getContext('2d');      // (the result is kept by the renderer: always a fresh canvas)
   g.drawImage(ground, 0, 0);
 
   // ── scenery and set pieces ──
@@ -74,13 +83,13 @@ export function composeStatic(game, ground) {
   for (const p of pieces) { const id = 'set:' + p.key; keys.add(id); items.push({ id, x: p.x, y: p.y, k: p.k, yaw: yawIndex(p.face), set: true, lift: 0 }); }
   let complete = SPRITES.settled(keys);
   // shadows first, in one layer, so where two overlap the ground does not go doubly dark
-  const sh = canvas(c.width, c.height), shg = sh.getContext('2d'); shg.scale(S, S);
+  const sh = reuse('shadow', c.width, c.height), shg = sh.getContext('2d'); shg.scale(S, S);
   for (const it of items) { const e = SPRITES.get(it.id); if (e) { const y = e.meta.yaws[Math.min(it.yaw, e.meta.yaws.length - 1)]; drawFrame(shg, e.img, y.shadow, it.x, it.y, it.k); } }
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = env.dark ? 0.5 : 0.4; g.drawImage(sh, 0, 0); g.restore();
   // bodies, back to front; the baked props were lit by a day sun, night maps take them down to their own light
   items.sort((a, b2) => a.y - b2.y);
   const night = env.dark ? 0.62 : 1;
-  const body = canvas(c.width, c.height), bdg = body.getContext('2d'); bdg.scale(S, S);
+  const body = reuse('body', c.width, c.height), bdg = body.getContext('2d'); bdg.scale(S, S);
   for (const it of items) {
     const e = SPRITES.get(it.id);
     if (!e) { if (!it.set && SPRITES.index && !SPRITES.meta(it.id)) emojiProp(bdg, it); continue; }
@@ -98,7 +107,8 @@ export function composeStatic(game, ground) {
 
 /** Night shade for baked scenery: a deep tone of the theme's ground bounce colour, laid over the day-lit sprites. */
 function mulTint(env) {
-  const n = parseInt((env.hemi?.ground || '#1a1a2e').slice(1), 16), k = 0.35;
+  let hx = (env.hemi?.ground || '#1a1a2e').slice(1); if (hx.length === 3) hx = hx.replace(/./g, '$&$&');   // '#abc' → 'aabbcc'
+  const n = parseInt(hx, 16) || 0x1a1a2e, k = 0.35;
   const ch = (v) => Math.round(v * k);
   return `rgb(${ch(n >> 16)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
 }

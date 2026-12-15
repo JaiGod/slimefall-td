@@ -14,7 +14,8 @@ export function h(sel, attrs, ...kids) {
     const v = attrs[k];
     if (k.startsWith('on')) el.addEventListener(k.slice(2), k === 'onclick' ? (e) => { audio.sfx('click'); v(e); } : v);
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-    else if (k === 'html') el.innerHTML = v;
+    else if (k === 'trustedHtml') el.innerHTML = v; // compile-time constants only (icons, the world-map SVG) — never data from a save, a peer or the player
+    else if ((k === 'href' || k === 'src') && /^\s*(javascript|data|vbscript):/i.test(String(v))) continue;
     else if (v === true) el.setAttribute(k, '');
     else if (v !== false && v != null) el.setAttribute(k, v);
   }

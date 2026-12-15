@@ -8,6 +8,7 @@
  * per-object render state lives in WeakMaps, never on the sim objects.
  */
 import { TAU, shade } from '../../util.js';
+import { TOWER_R } from '../../config.js';
 import { glowSprite, elemColor } from './fx.js';
 
 const stateOf = new WeakMap();
@@ -52,8 +53,39 @@ export class Carriers2D {
         g.globalAlpha = 0.07; g.fillStyle = t.def.color; g.beginPath(); g.arc(t.x, t.y, s.range, 0, TAU); g.fill(); g.globalAlpha = 1;
       }
     }
+    for (const t of G.towers) {
+      if (t.paragon > 0) this.paragonGround(g, t, time);
+      if (t.links && t.links.length) this.leyLines(g, t, time);
+    }
     for (const r of G.rings) { g.globalAlpha = Math.max(0, Math.min(1, r.life * 2.5)); g.strokeStyle = r.color; g.lineWidth = 3; g.beginPath(); g.arc(r.x, r.y, Math.max(0.5, r.r), 0, TAU); g.stroke(); }
     g.globalAlpha = 1;
+  }
+
+  /** A Paragon's rune circle, turning on the ground under it (wider and brighter with the degree). */
+  paragonGround(g, t, time) {
+    const d = Math.min(1, t.paragon / 100), r = TOWER_R + 8 + 10 * d, a = time * 0.25;
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.18 + 0.12 * d; g.drawImage(glowSprite('#ff9a2a'), t.x - r * 1.4, t.y - r * 1.4, r * 2.8, r * 2.8);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.85; g.strokeStyle = '#ffd35a'; g.lineWidth = 1.6;
+    g.beginPath(); g.arc(t.x, t.y, r, 0, TAU); g.stroke(); g.lineWidth = 1; g.beginPath(); g.arc(t.x, t.y, r - 4, 0, TAU); g.stroke();
+    for (let i = 0; i < 8; i++) { const b = a + i / 8 * TAU, c = Math.cos(b), sn = Math.sin(b); g.beginPath(); g.moveTo(t.x + c * (r - 4), t.y + sn * (r - 4)); g.lineTo(t.x + c * (r + 3), t.y + sn * (r + 3)); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+
+  /** Crimson Sanctum → the temples it empowers: a red-gold ley line arching from crown to crown, pulses running along it. */
+  leyLines(g, t, time) {
+    const T = this.r.towers, m0 = T.muzzleOf(t, this.tmp), ax = m0.x, ay = m0.y;
+    for (const id of t.links) {
+      const tp = this.r.game.towers.find((o) => o.id === id); if (!tp) continue;
+      const m1 = T.muzzleOf(tp, this.tmp), bx = m1.x, by = m1.y + 6, cx = (ax + bx) / 2, cy = Math.min(ay, by) - 24 - Math.hypot(bx - ax, by - ay) * 0.08;
+      g.lineCap = 'round'; g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.45; g.strokeStyle = '#c8102e'; g.lineWidth = 6; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(cx, cy, bx, by); g.stroke();
+      g.globalAlpha = 0.9; g.strokeStyle = '#ffcf5a'; g.lineWidth = 1.8; g.stroke();
+      for (let p = 0; p < 2; p++) {
+        const u = (time * 0.45 + p * 0.5 + t.id * 0.13) % 1, m = 1 - u, x = m * m * ax + 2 * m * u * cx + u * u * bx, y = m * m * ay + 2 * m * u * cy + u * u * by;
+        g.globalAlpha = Math.sin(u * Math.PI); g.drawImage(glowSprite('#ffd35a'), x - 7, y - 7, 14, 14);
+      }
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.lineCap = 'butt';
+    }
   }
 
   trap(g, tr, time) {
@@ -167,7 +199,8 @@ export class Carriers2D {
     let st = stateOf.get(b);
     if (!st) {                                          // beams that leave a tower start at its muzzle, not its feet
       st = { sx: b.pts[0], sy: b.pts[1], sd: Math.floor(rnd() * 1e6) + 1 };
-      if (!b.sky) for (const t of this.r.game.towers) if (Math.abs(t.x - b.pts[0]) < 1 && Math.abs(t.y - b.pts[1]) < 1) { const m = this.r.towers.muzzleOf(t, this.tmp); st.sx = m.x; st.sy = m.y; break; }
+      if (b.kind === 'gaze') { const e = this.r.summons?.eyeAt(b.pts[0], b.pts[1], this.tmp); if (e) { st.sx = e.x; st.sy = e.y; } else st.sy -= (b.alt || 70) * 0.45; }
+      else if (!b.sky) for (const t of this.r.game.towers) if (Math.abs(t.x - b.pts[0]) < 1 && Math.abs(t.y - b.pts[1]) < 1) { const m = this.r.towers.muzzleOf(t, this.tmp); st.sx = m.x; st.sy = m.y; break; }
       stateOf.set(b, st);
     }
     const a = Math.min(1, b.life * 10), w = b.w || 3, col = b.color || '#fff', kind = b.kind || (b.zig ? 'arc' : '');
@@ -192,6 +225,17 @@ export class Carriers2D {
       g.strokeStyle = solar ? '#fff6dc' : '#eaffff'; g.lineWidth = Math.max(1, w * 0.45); g.stroke();
       const ex = b.pts[b.pts.length - 2], ey = b.pts[b.pts.length - 1]; this.light(g, ex, ey, w * (solar ? 5 : 3.5), c1, a);
       if (solar) { this.light(g, st.sx, st.sy, w * 3, '#ff9a2a', a); }
+    } else if (kind === 'gaze') {                       // the Watcher's gaze: deep-teal sheath, aquamarine body, white heart; seared light where it lands
+      g.globalAlpha = 0.45 * a; g.strokeStyle = '#1fb89a'; g.lineWidth = w * 2.4; path(0); g.stroke();
+      g.globalCompositeOperation = 'source-over';                                 // painted, not added (added on grass, aquamarine turns lime)
+      g.globalAlpha = 0.95 * a; g.strokeStyle = '#2ee6c0'; g.lineWidth = w * 1.1; g.stroke();
+      g.strokeStyle = '#f2fffb'; g.lineWidth = Math.max(1, w * 0.4); g.stroke(); g.globalCompositeOperation = 'lighter';
+      const ex = b.pts[b.pts.length - 2], ey = b.pts[b.pts.length - 1]; this.light(g, ex, ey, w * 4, '#3dffd2', a); this.light(g, st.sx, st.sy, w * 2.5, '#e6fff8', a);
+    } else if (kind === 'paragon') {                    // a Paragon's lance: painted gold with a white heart
+      g.globalAlpha = 0.45 * a; g.strokeStyle = '#ffb627'; g.lineWidth = w * 2.4; path(0); g.stroke();
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.9 * a; g.strokeStyle = '#ffd35a'; g.lineWidth = w; g.stroke();
+      g.globalCompositeOperation = 'lighter'; g.strokeStyle = '#fff6dc'; g.lineWidth = Math.max(1, w * 0.35); g.stroke();
+      this.light(g, b.pts[b.pts.length - 2], b.pts[b.pts.length - 1], w * 4, '#ffc94a', a);
     } else if (kind === 'void') {
       g.globalAlpha = 0.5 * a; g.strokeStyle = '#b14dff'; g.lineWidth = w * 3; path(0); g.stroke();
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.8 * a; g.strokeStyle = '#1a0830'; g.lineWidth = w; g.stroke();
@@ -253,6 +297,14 @@ const ZONE = {
     for (let i = 0; i < 6; i++) { const ph = (time * 1.3 + i / 6) % 1, a = i * 2.4 + z.x, d = r * (0.3 + 0.5 * ((i * 0.61) % 1)); const x = z.x + Math.cos(a) * d, y = z.y + Math.sin(a) * d - ph * 16; g.globalAlpha = (1 - ph) * 0.9 * k; g.drawImage(glowSprite('#ff9a3c'), x - 4, y - 6, 8, 12); }
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 0.35 * k; g.strokeStyle = '#ffb627'; g.lineWidth = 1.5; g.setLineDash([4, 7]); g.lineDashOffset = -time * 12; g.beginPath(); g.arc(z.x, z.y, r * 0.96, 0, TAU); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  },
+  /** a Paragon's signature pool: molten light in its colour inside a turning gold rune ring */
+  paragonpool(g, z, time) {
+    const k = life(z), r = z.r, c = z.color || '#ffd35a';
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.6 * k; g.drawImage(glowSprite(c), z.x - r * 1.1, z.y - r * 1.1, r * 2.2, r * 2.2);
+    g.globalAlpha = 0.4 * k; g.drawImage(glowSprite('#fff1c2'), z.x - r * 0.5, z.y - r * 0.5, r, r);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.8 * k; g.strokeStyle = '#ffd35a'; g.lineWidth = 1.8; g.setLineDash([6, 5]); g.lineDashOffset = -time * 14;
+    g.beginPath(); g.arc(z.x, z.y, r * 0.95, 0, TAU); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
   },
   default(g, z) { const k = life(z), c = z.color || elemColor(z.dtype) || '#ffffff'; g.globalAlpha = 0.2 * k; g.fillStyle = c; g.beginPath(); g.arc(z.x, z.y, z.r || 30, 0, TAU); g.fill(); g.globalAlpha = 0.6 * k; g.strokeStyle = c; g.lineWidth = 2; g.stroke(); g.globalAlpha = 1; },
 };

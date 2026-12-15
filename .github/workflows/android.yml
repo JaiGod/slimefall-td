@@ -1,29 +1,37 @@
 name: 📱 Android (APK + Play Store AAB)
 
 # Runs on every version tag (v1.2.3) and manually from the Actions tab.
-# Without signing secrets you get an installable DEBUG apk.
+# Without signing secrets you get an installable DEBUG apk (as a workflow artifact and on the Release).
 # Add these repo secrets to also get a SIGNED release APK + AAB for Google Play:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# With them, the Release's Slimefall-TD-android.apk is the signed release build, never the debuggable one.
 on:
   push: { tags: ['v*'] }
   workflow_dispatch:
 
-permissions: { contents: write }
+permissions:
+  contents: read
 
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write   # attach files to the GitHub Release (last step)
     env:
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with: { distribution: temurin, java-version: 17 }
 
-      - name: 📦 Install Capacitor
-        run: npm install --no-save --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      # Exact versions from package-lock.json; no install scripts (nothing the Android build needs runs one,
+      # and it keeps Electron's binary download and any compromised postinstall out of this job).
+      - name: 📦 Install Capacitor (from the lock file)
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: 🏗️ Generate Android project
         run: npx cap add android
@@ -32,7 +40,7 @@ jobs:
         run: sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
 
       - name: 🎨 App icons & splash
-        run: npx --yes @capacitor/assets@3 generate --android --assetPath resources
+        run: npx --yes @capacitor/assets@3.0.5 generate --android --assetPath resources
         continue-on-error: true
 
       - name: 🔁 Sync web assets
@@ -51,26 +59,38 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$KS_B64" | base64 -d > release.jks
+          KS="$RUNNER_TEMP/release.jks"
+          umask 077
+          echo "$KS_B64" | base64 -d > "$KS"
           ./gradlew assembleRelease bundleRelease --no-daemon
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $BT/zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          $BT/apksigner sign --ks release.jks --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out app-release.apk aligned.apk
-          jarsigner -keystore release.jks -storepass "$KS_PASS" -keypass "$KEY_PASS" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+          $BT/apksigner sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out app-release.apk aligned.apk
+          jarsigner -keystore "$KS" -storepass:env KS_PASS -keypass:env KEY_PASS app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
           cp app/build/outputs/bundle/release/app-release.aab app-release.aab
+
+      - name: 🧹 Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: 🏷️ Collect artifacts
         run: |
-          mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/Slimefall-TD-android.apk
-          [ -f android/app-release.apk ] && cp android/app-release.apk out/Slimefall-TD-android-release.apk || true
+          mkdir -p out debug
+          cp android/app/build/outputs/apk/debug/app-debug.apk debug/Slimefall-TD-android-debug.apk
+          if [ -f android/app-release.apk ]; then
+            cp android/app-release.apk out/Slimefall-TD-android.apk
+          else
+            cp debug/Slimefall-TD-android-debug.apk out/Slimefall-TD-android.apk   # no signing key configured: debug build only
+          fi
           [ -f android/app-release.aab ] && cp android/app-release.aab out/Slimefall-TD-playstore.aab || true
-          ls -la out
+          ls -la out debug
 
-      - uses: actions/upload-artifact@v4
-        with: { name: slimefall-android, path: out/* }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: slimefall-android, path: 'out/*' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: slimefall-android-debug, path: 'debug/*' }
 
       - name: 🚀 Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with: { files: out/* }
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with: { files: 'out/*' }

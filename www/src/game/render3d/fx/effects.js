@@ -15,7 +15,8 @@ import { LINE, DECAL } from './batches.js';
 const WHITE = col('#ffffff'), HOT = col('#ffc56e'), FIRE = col('#ff6a1f'), DEEP = col('#a81c05'), SMOKE0 = col('#4a433d'), SMOKE1 = col('#8a827a'), DUST = col('#b9ad98'),
   SCORCH = col('#120c07'), ICE = col('#c9f1ff'), FROSTC = col('#e6f8ff'), GOLD = col('#ffd23f'), SHIELD = col('#7fd8ff'), RED = col('#ff3b2f'), VOIDC = col('#b14dff'),
   POISON = col('#6fd61f'), POISOND = col('#2f6b12'), LEAF = col('#5fbf3a'), STATICC = col('#7fd4ff'), WARN = col('#ff7a2a'),
-  SUN = col('#ffc94a'), SUNHOT = col('#fff1c2'), SUNFIRE = col('#ff8a1f');
+  SUN = col('#ffc94a'), SUNHOT = col('#fff1c2'), SUNFIRE = col('#ff8a1f'),
+  GAZE = col('#3dffd2'), GAZEHOT = col('#e6fff8'), GAZEV = col('#1fb89a'), PGOLD = col('#ffd35a'), PWHITE = col('#fff6dc');
 /** Where offerings burn on the Sun God Temple's altar, relative to the tower (world units; see tools/blender/towers_sun.py). */
 const ALTAR_H = 26, ALTAR_DZ = 6;
 const H = 13;
@@ -287,6 +288,73 @@ export const EVENTS = {
     F.lights.flash(x, ALTAR_H + 30, y, SUN, 6000, 360, 0.6);
   },
 
+  /**
+   * The Watcher Spire opens a rift where the Watcher appears (x, y on the ground; it rises to its hover height):
+   * a vertical slit of gaze-light tears open, light spirals into it, a ring runs out over the ground.
+   */
+  summon(F, e) {
+    const x = e.x, y = e.y, r = clamp(num(e.r, 70) * 0.4, 12, 34), h = num(e.alt, 70), ps = F.ps, D = F.decals;     // (e.r is the rift's reach, ~3× the body)
+    D.shot(DECAL.RUNE, x, y, r * 0.6, r * 2.2, GAZE, 1.5, 0.9, 1.1, 1, 0.3);
+    D.shot(DECAL.RING, x, y, r * 0.3, r * 3.2, GAZEHOT, 1.8, 1, 0.55, 1, 0, 0.1, 0.08);
+    D.shot(DECAL.GLOW, x, y, r, r * 2.6, GAZE, 1.4, 0.8, 0.9);
+    F.arc(x, h - r * 2.2, y, x, h + r * 2.2, y, r * 1.1, GAZEV, 1.4, 0.7);            // the tear in the air: violet sheath …
+    F.arc(x, h - r * 1.8, y, x, h + r * 1.8, y, r * 0.35, GAZEHOT, 2.6, 0.55);        // … white-hot slit
+    flash(F, x, h, y, r * 4, GAZE, 0.35, 3);
+    let s = ps.begin(SHAPE.GLOW, true); ps.ramp(GAZEHOT, 2.6, GAZE, 1.6); s.orbit = true; s.x = x; s.z = y; s.drag = 0.2; s.fadeIn = 0.1; s.s1 = 1.2;
+    for (let i = ps.n(26); i > 0; i--) { s.y = h + rnds(r); s.vx = r * rr(1.6, 2.6); s.vy = rnd() * TAU; s.vz = rr(3, 6); s.grav = 0; s.life = rr(0.5, 0.8); s.s0 = rr(4, 8); s.delay = rnd() * 0.2; ps.put(); }
+    s.delay = 0; s.orbit = false;
+    s = ps.begin(SHAPE.SHARD, true); ps.ramp(GAZEV, 1.6, col('#2a2440'), 1); s.grav = 120; s.spin = 8; s.life = 0.7; s.s0 = 5; s.s1 = 2; spray(ps, ps.n(10), x, h, y, r * 2, r * 5, -40, 80, r * 0.3);
+    F.lights.flash(x, h, y, GAZE, 4500, 320, 0.6);
+  },
+  /** The Watcher closes its eye and folds back into the rift: light rushes in, a last flash, a ring collapses. */
+  unsummon(F, e) {
+    const x = e.x, y = e.y, r = clamp(num(e.r, 70) * 0.4, 12, 34), h = num(e.alt, 70) - 14, ps = F.ps;
+    let s = ps.begin(SHAPE.SPARK, true); ps.ramp(GAZE, 2.2, GAZEHOT, 2.6); s.orbit = true; s.x = x; s.y = h; s.z = y; s.grav = 0; s.stretch = 0.03; s.life = 0.3; s.s0 = 4; s.s1 = 1;
+    for (let i = ps.n(18); i > 0; i--) { s.vx = r * rr(1.5, 2.4); s.vy = rnd() * TAU; s.vz = rr(5, 9); ps.put(); }
+    s = ps.begin(SHAPE.FLARE, true); ps.ramp(GAZEHOT, 3.2, GAZE, 1.2); s.x = x; s.y = h; s.z = y; s.delay = 0.25; s.life = 0.22; s.s0 = r * 3; s.s1 = r * 0.3; ps.put(); s.delay = 0;
+    F.decals.shot(DECAL.RING, x, y, r * 2.6, r * 0.2, GAZE, 1.8, 0.9, 0.35, 1, 0, 0, 0.1);
+    F.arc(x, h - r * 1.4, y, x, h + r * 1.4, y, r * 0.5, GAZEV, 1.6, 0.3, LINE.ENERGY, 0, 0.18);
+    F.lights.flash(x, h, y, GAZE, 2500, 240, 0.35);
+  },
+
+  /**
+   * A tower ascends to its Paragon form (x, y = the tower). The offered towers' gold already streams in (`sacrifice`);
+   * here the light gathers round it, then (1.3 s later, when the streams have arrived) a column of light, a crown of
+   * rings climbing the model and a shockwave across the field. Empowering an existing Paragon gets a smaller echo.
+   */
+  paragon(F, e) {
+    const x = e.x, y = e.y, d = clamp(num(e.degree, 30) / 100, 0, 1), c = col(e.color, '#ffd35a'), ps = F.ps, D = F.decals, emp = !!e.empower;
+    D.shot(DECAL.RUNE, x, y, 70, 30 + 14 * d, PGOLD, 1.6, 1, 1.4, 1, 0.2);                      // the rune circle draws in to the tower
+    D.shot(DECAL.GLOW, x, y, 20, 70, c, 1.4, 0.8, 1.3);
+    const s = ps.begin(SHAPE.GLOW, true); ps.ramp(PWHITE, 2.6, PGOLD, 1.6); s.orbit = true; s.x = x; s.z = y; s.drag = 0.1; s.fadeIn = 0.15; s.s1 = 1.5;
+    for (let i = ps.n(emp ? 14 : 30); i > 0; i--) { s.y = rr(4, 40); s.vx = rr(60, 90); s.vy = rnd() * TAU; s.vz = rr(2, 4); s.grav = 0; s.life = rr(0.9, 1.3); s.s0 = rr(5, 9); s.delay = rnd() * 0.3; ps.put(); }
+    s.delay = 0; s.orbit = false;
+    F.later(1.3, { type: '_paragonBurst', x, y, d, color: e.color, emp });
+  },
+  _paragonBurst(F, e) {
+    const x = e.x, y = e.y, d = e.d || 0.3, c = col(e.color, '#ffd35a'), ps = F.ps, D = F.decals, k = e.emp ? 0.6 : 1;
+    F.arc(x, 0, y, x, 420, y, (50 + 24 * d) * k, PGOLD, 1.15, 1.1);                             // the column of light
+    F.arc(x, 0, y, x, 400, y, (16 + 8 * d) * k, PWHITE, 1.6, 0.9);
+    for (let i = 0; i < 4; i++) D.shot(DECAL.RING, x, y, 34 - i * 4, 26 - i * 4, i % 2 ? c : PGOLD, 1.9, 1, 0.7, 1, 0.2, i * 0.1, 0.1, 110 * (1 - i * 0.16));   // crown of rings climbing the tower
+    D.shot(DECAL.SHOCK, x, y, 20, 260 * k, PGOLD, 1.3, 1, 0.7);                               // shockwave across the field
+    D.shot(DECAL.RING, x, y, 16, 220 * k, PWHITE, 1.8, 0.9, 0.6, 1, 0, 0.08, 0.05);
+    D.shot(DECAL.RUNE, x, y, 40, 60, PGOLD, 1.6, 1, 1.6, 1, 0.5);
+    flash(F, x, 50, y, 130 * k, PGOLD, 0.45, 2.2);
+    let s = ps.begin(SHAPE.STAR, true); ps.ramp(PWHITE, 3, PGOLD, 1.4); s.drag = 1.2; s.life = 1; s.s0 = rr(10, 16); s.s1 = 2;
+    spray(ps, ps.n(Math.round(30 * k)), x, 40, y, 60, 220, 40, 260, 10);
+    s = ps.begin(SHAPE.SPARK, true); ps.ramp(PWHITE, 2.8, c, 1.2); s.grav = 200; s.stretch = 0.03; s.life = 0.7; s.s0 = 3.5; s.s1 = 0.6;
+    spray(ps, ps.n(Math.round(24 * k)), x, 20, y, 150, 360, 80, 300);
+    F.lights.flash(x, 80, y, PGOLD, 5000 * k, 480, 0.9);
+  },
+  /** A Paragon's signature fires: a gold glyph flares under it and a lash of light runs to the target point. */
+  paragonsig(F, e) {
+    const x = e.x, y = e.y, c = col(e.color, '#ffd35a'), D = F.decals;
+    D.shot(DECAL.RUNE, x, y, 26, 46, PGOLD, 1.7, 1, 0.6, 1, 0.1);
+    D.shot(DECAL.RING, x, y, 14, 64, c, 1.8, 0.9, 0.4, 1, 0, 0, 0.08);
+    flash(F, x, 46, y, 60, PGOLD, 0.25, 3);
+    if (typeof e.tx === 'number' && typeof e.ty === 'number') { F.arc(x, 60, y, e.tx, 14, e.ty, 10, PGOLD, 2, 0.3, LINE.ENERGY); D.shot(DECAL.RUNE, e.tx, e.ty, 20, Math.max(30, num(e.r, 60)), PGOLD, 1.5, 0.8, 0.5, 1, 0.1); }
+  },
+
   // ── internal: effects derived from carriers ──
   /** Dragon-breath style cone (`aoe` + `cone`): a tongue of flame from the muzzle out to the tower's range. */
   _breath(F, t) {
@@ -306,6 +374,13 @@ export const EVENTS = {
       const x = p[n - 2], y = p[n - 1], c = col(b.color, '#ffffff');
       F.decals.shot(DECAL.SHOCK, x, y, 10, 90, c, 1.6, 1, 0.3); sparks(F, 16, x, 6, y, WHITE, c, 320, 3.2, 0.4); F.lights.flash(x, 40, y, c, 4500, 360, 0.25);
     } else if (st.kind === 4) sparks(F, 5, p[n - 2], H, p[n - 1], WHITE, WHITE, 190, 2.6, 0.22);
+    else if (st.kind === 8) {       // the gaze lands: a seared line on the ground, sparks of gaze-light
+      const x = p[n - 2], y = p[n - 1], w = num(b.w, 8);
+      F.decals.shot(DECAL.SCORCH, x, y, w * 2, w * 3, SCORCH, 1, 0.55, 1.6, 0, 0.6);
+      F.decals.shot(DECAL.RING, x, y, w, w * 6, GAZE, 1.8, 0.9, 0.3, 1, 0, 0, 0.1);
+      sparks(F, 10, x, H, y, GAZEHOT, GAZE, 240, 3, 0.35);
+      F.lights.flash(x, 30, y, GAZE, 2600, 220, 0.2);
+    }
   },
 };
 // aliases some emitters may use

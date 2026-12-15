@@ -69,7 +69,7 @@ export function title(app) {
       link('🛍️', 'Shop', () => app.show('shop')), link('📜', 'Quests', () => app.show('quests'), questsReady || null),
       link('🏅', 'Achievements', () => app.show('achievements')), link('🏆', 'Leaderboards', () => app.show('leaderboard')),
       link('📖', 'Almanac', () => app.show('almanac')), link('📊', 'Statistics', () => app.show('stats')), link('👤', 'Profile', () => profileDialog(app))),
-    h('footer.tt-foot', h('span#version', 'v' + VERSION), ' · ', h('a', { href: 'https://github.com/JaiGod/slimefall-td', target: '_blank', rel: 'noopener', id: 'gh-link' }, 'GitHub'), h('span.tt-foot-x', ' · original game · music CC0 (see credits)')));
+    h('footer.tt-foot', h('span#version', 'v' + VERSION), ' · ', h('a', { href: 'https://github.com/JaiGod/slimefall-td', target: '_blank', rel: 'noopener', id: 'gh-link' }, 'GitHub'), h('span.tt-foot-x', ' · original game · music by Kevin MacLeod (incompetech.com), CC BY 4.0 · credits in Settings')));
   r.append(el);
   // the live battle behind the menu survives re-renders (e.g. after claiming the daily reward); only a fresh arrival animates in
   if (mountTitleScene(app, el).arrive()) el.classList.add('tt-enter');

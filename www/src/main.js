@@ -275,7 +275,7 @@ window.addEventListener('DOMContentLoaded', () => {
   window.app = new App();
   $('#version').textContent = 'v' + VERSION;
   $('#loading')?.remove();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.hostname.match(/^(localhost|127\.)/)) {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.hostname.match(/^(localhost|127\.)/) && !/(^|\.)itch\.(zone|io)$/.test(location.hostname)) {
     // A returning player's page may have been served by the previous version's worker. When the new one takes over,
     // reload once so every file comes from the same release (old and new modules must never run together).
     const hadController = !!navigator.serviceWorker.controller;

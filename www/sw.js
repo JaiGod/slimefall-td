@@ -3,7 +3,7 @@
  * with no connection after the first visit (and installs as a PWA).
  * Bump CACHE when releasing to force clients onto the new version.
  */
-const CACHE = 'slimefall-v2.2.1';
+const CACHE = 'slimefall-v2.2.2';
 // App shell: code, styles and the 3D engine — every file under src/, css/ and vendor/. This list is GENERATED:
 // run `node scripts/check-release.mjs --fix` after adding or removing a file (`npm test` fails when it is stale).
 // Models are fetched into the cache in the background after install; music is cached the first time a track plays.

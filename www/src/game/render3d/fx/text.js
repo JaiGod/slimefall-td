@@ -14,6 +14,7 @@ import { col, elem, rnds, clamp } from './core.js';
 
 const GLYPHS = '0123456789.kMB+-!x', CW = 51, CH = 64, COLS = 10, AW = 512, AH = 128;
 const FONT = '900 50px system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const MERGE_R2 = 24 * 24;   // hits within 24 world units of a number still in the first half of its rise join it
 const MAX_NUM = 80, MAXG = 8, NF = 12, GLYPH_CAP = MAX_NUM * MAXG, ROWS = 8, RW = 512, RH = 64;
 
 const VERT = /* glsl */`
@@ -63,6 +64,8 @@ export class FloatingText {
     this.num = quadBatch(ctx, GLYPH_CAP, tex, 12);
     this.f = new Float32Array(MAX_NUM * NF);          // x, y, z, age (<0 = free), life, vx, vy, size, r, g, b, crit
     this.gl = new Uint8Array(MAX_NUM * (MAXG + 1));    // [count, glyph…]
+    this.val = new Float32Array(MAX_NUM);              // running total shown by each number (hits on one spot merge)
+    this.ax = new Float32Array(MAX_NUM); this.az = new Float32Array(MAX_NUM);   // where the hit landed, before the random spread
     for (let i = 0; i < MAX_NUM; i++) this.f[i * NF + 3] = -1;
     this.head = 0; this.budget = 0; this.alive = 0;
 
@@ -74,29 +77,55 @@ export class FloatingText {
     this.rhead = 0;
   }
 
-  /** Damage number at world (x, y, z). Returns false if it was dropped (cap / budget). */
+  /** Damage number at world (x, y, z). Returns false if it was dropped (cap / budget).
+   * Ordinary hits that land near a number still in the first half of its rise add into it, so a
+   * slime under fire shows one climbing total instead of a stack of overlapping figures. Crits always get their own. */
   number(x, y, z, dmg, crit, dtype, big) {
     if (!(dmg > 0)) return false;
+    const f = this.f;
+    if (!crit) {
+      // join the youngest ordinary number near this spot that is still in the first half of its rise
+      let best = -1, bestAge = 9;
+      for (let j = 0; j < MAX_NUM; j++) {
+        const o = j * NF, age = f[o + 3];
+        if (age < 0 || age > f[o + 4] * 0.5 || f[o + 11] || age >= bestAge) continue;
+        const dx = this.ax[j] - x, dz = this.az[j] - z;
+        if (dx * dx + dz * dz > MERGE_R2) continue;
+        best = j; bestAge = age;
+      }
+      if (best < 0 && dmg < 1) return false;                                   // a lone chip under 1 is noise, not information
+      if (best >= 0) {
+        const j = best, o = j * NF;
+        this.val[j] += dmg; this.write(j, this.val[j], false);
+        f[o + 3] = Math.min(f[o + 3], 0.12);                                     // keep it up while hits keep coming
+        f[o + 7] = Math.max(f[o + 7], 15 + Math.min(7, Math.log10(this.val[j] + 1) * 2.1) + (big ? 2 : 0));
+        return true;
+      }
+    }
     if (crit ? this.budget <= -8 : this.budget < 1) return false;
     // find a slot: free, or nearly finished; a crit may also take over an ordinary hit
-    const f = this.f; let i = -1;
+    let i = -1;
     for (let tries = 0; tries < 10; tries++) { const j = this.head; this.head = (j + 1) % MAX_NUM; const o = j * NF; if (f[o + 3] < 0 || f[o + 3] > f[o + 4] * 0.7 || (crit && !f[o + 11])) { i = j; break; } }
     if (i < 0) return false;
     this.budget--;
-    const o = i * NF; this.go = i * (MAXG + 1); this.gn = 0;
-    // 1.5 · 37 · 842 · 1.2k · 38k · 4.1M · 2.3B  (never more than five glyphs + "!")
-    let v = dmg, suf = -1;
+    const o = i * NF;
+    this.val[i] = dmg; this.ax[i] = x; this.az[i] = z; this.write(i, dmg, crit);
+    const mag = Math.min(7, Math.log10(dmg + 1) * 2.1);
+    f[o] = x + rnds(crit ? 12 : 6); f[o + 1] = y + (crit ? rnds(8) : 0); f[o + 2] = z + rnds(4); f[o + 3] = 0; f[o + 4] = crit ? 1.0 : 0.72; f[o + 5] = rnds(crit ? 9 : 16); f[o + 6] = crit ? 54 : 44 + rnds(6);
+    f[o + 7] = (15 + mag + (big ? 2 : 0)) * (crit ? 1.45 : 1);
+    const c = crit ? col('#ffd23f') : elem(dtype), w = crit ? 0 : 0.35; f[o + 8] = c.r + (1 - c.r) * w; f[o + 9] = c.g + (1 - c.g) * w; f[o + 10] = c.b + (1 - c.b) * w; f[o + 11] = crit ? 1 : 0;
+    return true;
+  }
+  /** Lay out the glyphs of slot i for value v: 1.5 · 37 · 842 · 1.2k · 38k · 4.1M · 2.3B (never more than five glyphs + "!"). */
+  write(i, v, crit) {
+    this.go = i * (MAXG + 1); this.gn = 0;
+    let suf = -1;
     if (v >= 999.5) { v /= 1000; suf = 11; if (v >= 999.5) { v /= 1000; suf = 12; if (v >= 999.5) { v = Math.min(999, v / 1000); suf = 13; } } }
     if (v < 9.95 && (suf >= 0 || Math.abs(v - Math.round(v)) > 0.05)) { const t = Math.max(1, Math.round(v * 10)); this.int(Math.floor(t / 10)); if (t % 10) { this.glyph(10); this.glyph(t % 10); } }
     else this.int(Math.max(1, v));
     if (suf >= 0) this.glyph(suf);
     if (crit) this.glyph(16);
     this.gl[this.go] = this.gn;
-    const mag = Math.min(7, Math.log10(dmg + 1) * 2.1);
-    f[o] = x + rnds(crit ? 12 : 6); f[o + 1] = y + (crit ? rnds(8) : 0); f[o + 2] = z + rnds(4); f[o + 3] = 0; f[o + 4] = crit ? 1.0 : 0.72; f[o + 5] = rnds(crit ? 9 : 16); f[o + 6] = crit ? 54 : 44 + rnds(6);
-    f[o + 7] = (15 + mag + (big ? 2 : 0)) * (crit ? 1.45 : 1);
-    const c = crit ? col('#ffd23f') : elem(dtype), w = crit ? 0 : 0.35; f[o + 8] = c.r + (1 - c.r) * w; f[o + 9] = c.g + (1 - c.g) * w; f[o + 10] = c.b + (1 - c.b) * w; f[o + 11] = crit ? 1 : 0;
-    return true;
   }
   glyph(g) { if (this.gn < MAXG) this.gl[this.go + 1 + this.gn++] = g; }
   int(v) { const s = Math.round(v); if (s >= 100) this.glyph(Math.floor(s / 100) % 10); if (s >= 10) this.glyph(Math.floor(s / 10) % 10); this.glyph(s % 10); }

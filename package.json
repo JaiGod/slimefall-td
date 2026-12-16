@@ -1,9 +1,9 @@
 {
   "name": "slimefall-td",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
-  "description": "Slimefall TD \u2014 an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",
+  "description": "Slimefall TD — an original 3D tower defense game for Web, Android, iOS, Windows, macOS and Linux.",
   "homepage": "https://jaigod.github.io/slimefall-td/",
   "repository": {
     "type": "git",

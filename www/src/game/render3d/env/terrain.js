@@ -97,7 +97,7 @@ export function buildTerrain({ env, th, tileTex, exits, seed, low, emissiveTile 
     const v = 1 + (fbm(x / 210, z / 210, seed + 11) - 0.5) * 0.34 * away; r *= v; g *= v; b *= v;      // broad light/dark patches
     // the banks of the road corridors are cut earth, not cliffs: keep them grassy (as rock they read as two dark
     // smudges either side of the field from a raised camera)
-    const rock = island ? smooth(4, 40, -h) : smooth(0.93, 0.72, ny) * away * cor(x, z) ** 2;
+    const rock = island ? smooth(4, 40, -h) : smooth(0.84, 0.6, ny) * away * cor(x, z) ** 2;   // only real slopes: a gentle rise in grass country stays grass (rock there read as a dark smear from the tilted camera)
     r = mix(r, rSlope[0], rock); g = mix(g, rSlope[1], rock); b = mix(b, rSlope[2], rock);
     if (island) { const band = 0.78 + 0.3 * noise2(x / 300, h / 26, seed + 2) + 0.1 * Math.sin(h / 9); const k2 = smooth(20, 60, -h); r *= mix(1, band, k2); g *= mix(1, band, k2); b *= mix(1, band, k2); }  // strata
     else { const up = smooth(top * 0.45, top, h) * (0.4 + 0.6 * ny); r = mix(r, rHigh[0], up); g = mix(g, rHigh[1], up); b = mix(b, rHigh[2], up); }

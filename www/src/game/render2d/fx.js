@@ -217,7 +217,7 @@ const EV = {
   leak(f) { f.leak = Math.min(1, f.leak + 0.6); },
   /** A tower offered to the Sun God Temple: a column of gold rises where it stood, its light streams to the altar, the temple flares. */
   sacrifice(f, e) {
-    const col = e.color || '#ffb627', v = Math.max(0.4, Math.min(2, (e.value || 1000) / 4000 + 0.5));
+    const v = Math.max(0.4, Math.min(2, (e.value || 1000) / 4000 + 0.5));
     f.r.dissolveAt?.(e.x, e.y, e);
     const b = f.add(K.BEAM, e.x, e.y, 1.6, 22 * v, 'rgba(255,190,70,.85)'); b.grow = 170;
     f.glow(e.x, e.y, 40 * v, '#ff9a2a', 0.9, 0.8); f.ring(e.x, e.y, 8, 40 * v, '#ffd36b', 0.7, 3);

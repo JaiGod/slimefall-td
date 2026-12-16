@@ -14,7 +14,6 @@
  * backdrop is a still frame of the same battle. No sound hooks are passed to the Game, so the battle is silent.
  */
 import { Game } from '../game/game.js';
-import { W, H } from '../config.js';
 import { WEATHER } from '../data/meta.js';
 import { defaultProfile } from '../save.js';
 

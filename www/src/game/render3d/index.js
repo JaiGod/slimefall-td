@@ -44,14 +44,13 @@ import { envOf } from './env/themes.js';
 import { HAZE_VIEW, EXT } from './env/terrain.js';
 
 export const M = 22;                 // world units per model metre
-const PITCH = (56 * Math.PI) / 180;  // camera elevation above the horizon
 const FOV = 20;
 /** Cinematic camera (title-screen attract mode): a slow, looped dolly across the field from the south side. */
 /** Walk-mode lens: a normal field of view at eye level; the near plane comes in so the avatar and nearby towers never clip. */
 const XCAM = { fov: 58, near: 3, far: 7000 };
 const CINE = { fov: 34, period: 84, pitch: 17, pitchSwing: 2.5, yawSwing: 0.6, dist: 820, distSwing: 80, still: 0.085, lens: 0.55 };
 /** Tilted gameplay camera: elevation of the lens axis, field of view, and where the horizon sits on screen (NDC y). */
-const TILT = { pitch: 22, fov: 52, horizon: 0.62 };
+const TILT = { pitch: 24, fov: 50, horizon: 0.7 };
 
 
 /**
@@ -301,6 +300,7 @@ export class Renderer3D {
     // haze: the tilted camera measures it from the camera (see measureHaze); board, Walk and film keep the theme's
     const tilt = !this.cine && !walk && this.style === 'tilted' && !!this.hazeEdge;
     HAZE_VIEW.uHazeMode.value = tilt ? 1 : 0;
+    ctx.hazeTilt = tilt ? sky.uniforms.uHor.value : null;            // read by the environment layer next frame
     sky.setLand(tilt, tilt ? this.hazeEdge.edge : 0, tilt ? this.hazeEdge.k : 0.8);
     (this.backdrop ||= this.scene.getObjectByName('env:backdrop') || { visible: true }).visible = !tilt;   // the dome draws the far land instead
     if (skyOn) sky.update(this.camera, ctx.env?.grade?.dim ?? 1, ctx.realTime, ctx.env?.wx?.storm || 0);

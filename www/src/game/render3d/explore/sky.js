@@ -5,7 +5,8 @@
  * The board camera never sees a horizon, so the environment has no sky of its own: the terrain ring dissolves into
  * the theme's haze colour. This dome is one mesh drawn first, without depth, centred on the camera:
  *   · haze exactly at and below the horizon, up to the elevation of the far ridges, so the terrain's outer edge melts
- *     into it (it shares the EnvLayer's haze colour instance, so it follows the weather);
+ *     into it (it shares the EnvLayer's haze colour instance, so it follows the weather); the tilted view adds smooth
+ *     far country and two ranges of distant hills, lighter and bluer with distance;
  *   · the theme's horizon and zenith colours above, tinted by the time of day the sun's elevation implies (dawn / dusk
  *     warm the horizon, a high sun clears it); dark themes are night: a deep zenith with stars;
  *   · a sun disc and glow placed along the EnvLayer's sun direction, so the light on the towers comes from it;
@@ -50,15 +51,22 @@ const FRAG = /* glsl */`
       sky = mix(sky, uCloud * 1.05, hi * 0.35 * fade * (1.0 - cov));
     }
     vec3 c = mix(uHaze, sky * uDim, smoothstep(uBand.x, uBand.y, up));    // pure haze up to the far ridges' elevation
-    // a raised camera (tilted view) sees past the terrain ring's edge: continue the land, hazed as much as the ring's
-    // edge is, up to the horizon, instead of a flat wall of haze
-    if (d.y < 0.0 && uLandOn > 0.0) {
-      // distant country: the ground plane seen from the camera, with broad fields and darker woods (value noise),
-      // hazier towards the horizon
-      vec2 g = d.xz / max(0.015, -d.y) * 0.9;
-      float f = fbm(g * 0.35 + 3.0), wood = smoothstep(0.52, 0.62, fbm(g * 0.9 + 11.0));
-      vec3 land = uLand * (0.86 + 0.3 * f) * (1.0 - 0.28 * wood);
-      c = mix(c, mix(land, uHaze, pow(smoothstep(uEdge, 0.0, d.y), 2.5)), uLandOn);
+    // a raised camera (tilted view) sees past the terrain ring's edge. Fill it the way a painted backdrop does:
+    // smooth country that pales into the haze, and two ranges of distant hills along the horizon, the farther one
+    // lighter and bluer (aerial perspective). No texture noise on the land: at this distance it only reads as smudges.
+    if (uLandOn > 0.0) {
+      float az = atan(d.z, d.x);
+      float r1 = 0.010 + 0.034 * fbm(vec2(az * 2.2, 7.3)) * smoothstep(0.15, 0.7, fbm(vec2(az * 0.9, 2.1)) + 0.25);   // far range
+      float r2 = 0.002 + 0.026 * fbm(vec2(az * 3.6 + 40.0, 1.7)) - 0.006;                                              // nearer, lower range
+      vec3 hor = mix(uHor, uHaze, 0.5) * uDim;
+      vec3 farHill = mix(mix(uLand, uTop, 0.35), hor, 0.62);
+      vec3 nearHill = mix(uLand * 0.82, hor, 0.38);
+      if (d.y < r1) c = mix(c, farHill, uLandOn * smoothstep(r1, r1 - 0.0025, d.y));
+      if (d.y < r2) c = mix(c, nearHill, uLandOn * smoothstep(r2, r2 - 0.0025, d.y));
+      if (d.y < 0.0) {
+        vec3 land = mix(uLand, nearHill, smoothstep(uEdge * 0.6, 0.0, d.y));                    // the ground pales and cools with distance
+        c = mix(c, mix(land, hor, 0.25 * smoothstep(uEdge, 0.0, d.y)), uLandOn * smoothstep(0.0, -0.004, d.y - min(r2, 0.0)));
+      }
     }
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -96,7 +104,7 @@ export class Sky {
   /** Tilted view: draw far land below the horizon (on), from the ring's edge at elevation `edge` (d.y < 0), hazed `k`. */
   setLand(on, edge = -0.2, k = 0.8) { const u = this.uniforms; u.uLandOn.value = on ? 1 : 0; u.uEdge.value = Math.min(-0.005, edge); this.landK = k; }
   update(camera, dim = 1, time = 0, storm = 0) {
-    if (this.uniforms.uLandOn.value) this.uniforms.uLand.value.copy(this.land0).multiplyScalar(Math.min(1.1, dim)).lerp(this.uniforms.uHaze.value, this.landK);
+    if (this.uniforms.uLandOn.value) this.uniforms.uLand.value.copy(this.land0).multiplyScalar(Math.min(1.1, dim)).lerp(this.uniforms.uHaze.value, Math.min(0.35, this.landK));   // the shader pales it with distance itself
     this.mesh.position.copy(camera.position);
     // how high the frame reaches above the horizon: a raised camera only sees a slice of sky, which must still run
     // from a pale horizon to a real blue, not stay horizon-white

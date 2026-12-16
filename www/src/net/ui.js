@@ -10,7 +10,7 @@
  * Peer data is only ever written with textContent / canvas fillText — never innerHTML. Touch first: every control
  * is at least 44 px, sheets fit 360 px wide portrait and 390 px tall landscape, safe-area insets respected.
  */
-import { h, $, clear, modal, toast } from '../ui/dom.js';
+import { h, clear, modal, toast } from '../ui/dom.js';
 import { CAMPAIGN, MAP_MAP } from '../data/maps.js';
 import { TOWER_MAP } from '../data/towers.js';
 import { NetSession, COLORS } from './session.js';
@@ -146,7 +146,7 @@ class Lobby {
 
   // ── join ──
   async join(prefill) {
-    const s = this.newSession('guest'), E = this.el;
+    this.newSession('guest'); const E = this.el;
     E.inviteIn = codeBox('Paste the invite code or link');
     E.joinBtn = btn('Join', () => this.answer(), '.primary');
     E.replyOut = codeBox('Your reply code', true);
@@ -358,7 +358,7 @@ export class NetHud {
     // the partner → the renderers (ui.peers) and our own overlay
     const peers = [];
     for (const k in s.peerCursor) {
-      const c = s.peerCursor[k], p = +k; if (now - c.at > 5000 && c.x == null) continue;
+      const c = s.peerCursor[k], p = +k; if (s.lostAt || (now - c.at > 5000 && c.x == null)) continue;   // no ghost cursor while the link is down
       const tower = c.sel ? s.game.towers.find((t) => t.x === c.sel[0] && t.y === c.sel[1]) || null : null;
       peers.push({ p, name: s.players[p]?.name || s.partnerName, color: COLORS[p] || '#fff', x: c.x, y: c.y, sel: c.sel, tower, placing: c.pl && TOWER_MAP[c.pl] ? c.pl : null });
     }

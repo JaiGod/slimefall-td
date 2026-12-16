@@ -2,7 +2,7 @@
  * rewards.js — the two reward ceremonies outside the HUD: the daily login calendar and the
  * end-of-game summary (rewards counting up, damage dealt by each tower type).
  */
-import { h, modal, countUp, notify, bar } from './dom.js';
+import { h, modal, countUp, notify } from './dom.js';
 import { LOGIN_REWARDS } from '../data/meta.js';
 import { loginState, claimLogin, checkAchievements } from '../save.js';
 import { fmt } from '../util.js';

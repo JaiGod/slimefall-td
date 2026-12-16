@@ -11,7 +11,6 @@ import * as THREE from 'three';
 import { gelMaterial } from './materials.js';
 import { slimeGeo, part, merge, crownGeo, browsGeo } from './geo.js';
 
-const V = new THREE.Vector3();
 /** Body geometry with the gel colour baked in (eyes keep theirs), so material.emissive is free for the hit flash. */
 function bodyGeo(color) {
   const g = slimeGeo(30), c = g.attributes.color, f = g.attributes.aFix, col = new THREE.Color(color);

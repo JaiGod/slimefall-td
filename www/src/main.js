@@ -9,7 +9,7 @@ import { Game } from './game/game.js';
 import { createRenderer } from './game/renderer.js';
 import { Hud } from './ui/hud.js';
 import { Explore } from './ui/explore.js';
-import { h, $, modal, toast, notify } from './ui/dom.js';
+import { $, toast, notify } from './ui/dom.js';
 import * as Menus from './ui/menus.js';
 import { loginDialog, gameSummary } from './ui/rewards.js';
 import { audio } from './audio.js';

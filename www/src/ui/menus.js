@@ -7,7 +7,7 @@ import { MAPS, MAP_MAP, CAMPAIGN, REGIONS, TIER_INFO, THEMES } from '../data/map
 import { TOWERS, TOWER_MAP, CATEGORIES, describeMods } from '../data/towers.js';
 import { HEROES, HERO_MAP } from '../data/heroes.js';
 import { ENEMIES, UNLOCK_WAVE, SHIELD, rbe } from '../data/enemies.js';
-import { RESEARCH, RELICS, RARITY, RESOURCES, RECIPES, POWERS, ACHIEVEMENTS, MODIFIERS, SKINS, TRAILS, SEASON_SHOP, FUSIONS, WEATHER, MASTERY_RANKS, MASTERY_DISCOUNT, masteryInfo, currentSeason } from '../data/meta.js';
+import { RESEARCH, RELICS, RARITY, RESOURCES, RECIPES, ACHIEVEMENTS, MODIFIERS, SKINS, TRAILS, SEASON_SHOP, FUSIONS, WEATHER, MASTERY_RANKS, MASTERY_DISCOUNT, masteryInfo, currentSeason } from '../data/meta.js';
 import { exportSave, importSave, claimQuest, refreshQuests, rollRelic, addStat, doPrestige, canPrestige, checkAchievements, defaultProfile, loginState } from '../save.js';
 import { fmt, encode, decode, dayKey, mulberry32, hashStr } from '../util.js';
 import { audio, MUSIC_CREDITS, SFX_CREDITS } from '../audio.js';

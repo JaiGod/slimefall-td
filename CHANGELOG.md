@@ -1,5 +1,12 @@
 # 📝 Changelog
 
+## v2.2.2 🧹 Polish pass
+### Fixed
+- **Damage numbers no longer pile up.** Rapid hits on the same spot merge into one climbing number, and lone chips under 1 damage are not drawn, so a slime under fire shows "43" instead of an unreadable smear.
+- **Tilted camera:** a better framing, distant hills painted along the horizon instead of blotchy land, distance fading toward the sky's colour instead of a green fog wall, and no more dark rock smears on gentle meadow slopes.
+- **Online play:** your friend's cursor no longer hangs on screen while the connection is down.
+- Removed dead code (unused imports and variables) found by a full static scan.
+
 ## v2.2.1 🔧 Updates that arrive whole
 ### Fixed
 - **No music or sound for returning players.** The offline cache refilled itself through the browser's own HTTP cache, so after the 2.2 update it could store old 2.1 files under the new version. Those players kept running 2.1, which asked for music files that 2.2 had replaced, so nothing played and the settings looked broken. The service worker now always fetches a release fresh, loads code network-first (the cache is only the offline fallback), and the page reloads once when a new version takes over (mid-game it waits for the menu).

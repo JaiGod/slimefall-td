@@ -116,7 +116,9 @@ export class EnvLayer {
     this.sun.intensity = env.sun.i * dim * (1 - 0.35 * wx.fog - 0.25 * wx.storm);
     this.sun.color.copy(this.sun0).lerp(this.cool, 0.55 * Math.max(wx.rain, wx.storm, wx.snow * 0.5)).lerp(this.warm, 0.4 * wx.heat);
     this.hemi.intensity = env.hemi.i * (1 - 0.1 * wx.rain - 0.22 * wx.storm + 0.12 * wx.fog) + flick * 1.6;
-    this.haze.copy(this.haze0).lerp(this.fogTint, 0.5 * wx.fog).multiplyScalar(dim + flick * 0.5);
+    this.haze.copy(this.haze0).lerp(this.fogTint, 0.5 * wx.fog);
+    if (this.ctx.hazeTilt) this.haze.lerp(this.ctx.hazeTilt, 0.6 * (1 - wx.fog));   // tilted camera: distance fades to the sky's horizon (aerial perspective), not a coloured fog
+    this.haze.multiplyScalar(dim + flick * 0.5);
     if (this.glow0) this.groundMat.emissiveIntensity = this.glow0 * (0.86 + 0.14 * Math.sin(t * 1.7));
     for (const u of this.anim) { u.uTime.value = t; u.uDim.value = dim; }
     const gr = ctx.env.grade; gr.dim = dim; gr.heat = wx.heat;

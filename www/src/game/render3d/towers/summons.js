@@ -52,7 +52,7 @@ export class SummonViews {
     // eye tracking: the look direction is the target direction blended with the direction to the camera, so the eye
     // visibly swings from victim to victim while the glowing iris stays turned up at the player (from straight above a
     // pure "look at the slime" would show only the back of the eyeball)
-    const tg = s.target, alt = s.alt || 70, ex = v.group.position.x, ey = v.group.position.y, ez = v.group.position.z;
+    const tg = s.target, ex = v.group.position.x, ey = v.group.position.y, ez = v.group.position.z;
     let tx, ty, tz;
     if (tg && tg.hp !== 0) { tx = tg.x - ex; ty = (tg.fly ? (tg.alt || 40) : 13) - ey; tz = tg.y - ez; }
     else { const a = (s.a || 0) + Math.sin(time * 0.7 + ph) * 0.9; tx = Math.cos(a) * 100; ty = -40 + Math.sin(time * 0.43 + ph) * 15; tz = Math.sin(a) * 100; }   // searching

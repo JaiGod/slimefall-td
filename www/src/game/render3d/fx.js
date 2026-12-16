@@ -205,7 +205,7 @@ export class FxLayer {
 
   /** Things that hang off towers: orbit blades, aura pulses, sustained beams, breath cones. */
   drawTowers(g, dt, time) {
-    const T = g.towers, D = this.decals, L = this.lines, S = this.sprites, M = this.meshes, ps = this.ps;
+    const T = g.towers, D = this.decals, L = this.lines, S = this.sprites, M = this.meshes;
     for (let i = 0; i < T.length; i++) {
       const t = T[i], e = t.eff; if (!e) continue;
       // orbiting blades / arcane orbs (same positions as the simulation: angle t.orbA + i/n·2π, radius eff.orbitR)
@@ -235,7 +235,7 @@ export class FxLayer {
       if (e.kind === 'watcher' && t.summon) this.tether(t, t.summon, time);
       // sustained beams (Inferno Forge): t.beamTo = [{ x, y }, …] while firing
       const bt = t.beamTo;
-      if (bt && bt.length) for (let b = 0; b < bt.length; b++) { const p = bt[b]; if (p && p.x === p.x) this.sustained(t, p, b, dt, time); }
+      if (bt && bt.length) for (let b = 0; b < bt.length; b++) { const p = bt[b]; if (p && !Number.isNaN(p.x)) this.sustained(t, p, b, dt, time); }
       // breath cones (Dragon Breath) have no carrier: watch the recoil kick
       if (e.kind === 'aoe' && e.cone) {
         let s = this.tstate.get(t); if (!s) s = this.muzzle(t);

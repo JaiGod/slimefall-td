@@ -14,13 +14,13 @@ import { LINE, DECAL } from './batches.js';
 
 const WHITE = col('#ffffff'), HOT = col('#ffc56e'), FIRE = col('#ff6a1f'), DEEP = col('#a81c05'), SMOKE0 = col('#4a433d'), SMOKE1 = col('#8a827a'), DUST = col('#b9ad98'),
   SCORCH = col('#120c07'), ICE = col('#c9f1ff'), FROSTC = col('#e6f8ff'), GOLD = col('#ffd23f'), SHIELD = col('#7fd8ff'), RED = col('#ff3b2f'), VOIDC = col('#b14dff'),
-  POISON = col('#6fd61f'), POISOND = col('#2f6b12'), LEAF = col('#5fbf3a'), STATICC = col('#7fd4ff'), WARN = col('#ff7a2a'),
-  SUN = col('#ffc94a'), SUNHOT = col('#fff1c2'), SUNFIRE = col('#ff8a1f'),
+  POISON = col('#6fd61f'), POISOND = col('#2f6b12'), LEAF = col('#5fbf3a'), STATICC = col('#7fd4ff'),
+  SUN = col('#ffc94a'), SUNHOT = col('#fff1c2'),
   GAZE = col('#3dffd2'), GAZEHOT = col('#e6fff8'), GAZEV = col('#1fb89a'), PGOLD = col('#ffd35a'), PWHITE = col('#fff6dc');
 /** Where offerings burn on the Sun God Temple's altar, relative to the tower (world units; see tools/blender/towers_sun.py). */
 const ALTAR_H = 26, ALTAR_DZ = 6;
 const H = 13;
-const num = (v, d) => (typeof v === 'number' && v === v ? v : d);
+const num = (v, d) => (typeof v === 'number' && !Number.isNaN(v) ? v : d);
 
 /** n particles thrown outwards and up from (x, h, y). The caller has already set shape/colour/size on ps.s. */
 function spray(ps, n, x, h, y, v0, v1, up0, up1, jitter = 0) {

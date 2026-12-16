@@ -34,7 +34,7 @@
     "build:itch": "node scripts/build-itch.mjs"
   },
   "devDependencies": {
-    "@capacitor/android": "^6.1.2",
+    "@capacitor/android": "^9.2.0",
     "@capacitor/cli": "^6.1.2",
     "@capacitor/core": "^6.1.2",
     "@capacitor/ios": "^6.1.2",
